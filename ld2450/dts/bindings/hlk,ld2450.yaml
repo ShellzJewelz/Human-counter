@@ -1,0 +1,5 @@
+description: HLK LD2450 human presence radar
+
+compatible: "hlk,ld2450"
+
+include: base.yaml
