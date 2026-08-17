@@ -1,5 +1,11 @@
 #include <zephyr/dt-bindings/pinctrl/nrf-pinctrl.h>
 
+/ {
+    zephyr,user {
+        presence-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+    };
+};
+
 &uart2 {
     status = "okay";
 
