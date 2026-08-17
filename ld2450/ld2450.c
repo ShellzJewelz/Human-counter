@@ -262,131 +262,126 @@ static void ld2450_rx_work_handler(struct k_work* work)
 
 static void ld2450_parser_feed(struct ld2450_data* data, const uint8_t* buf, size_t len)
 {
+    struct ld2450_parser* parser = &data->parser;
+
     while (len)
     {
         uint8_t byte = *buf;
+        bool consumed = true;
 
-        switch(data->parser.state)
+        switch(parser->state)
         {
             case LD2450_PARSER_IDLE:
             {
-                if (byte == ld2450_report_header[0]) 
+                if (byte == ld2450_report_header[0])
                 {
-                    data->parser.state = LD2450_PARSER_REPORT;
-                    data->parser.pos = 1;
-                    data->parser.frame[0] = byte;
-                    len--;
-                    buf++;
+                    parser->state = LD2450_PARSER_REPORT;
                 }
-                else if (byte == ld2450_command_header[0]) 
+                else if (byte == ld2450_command_header[0])
                 {
-                    data->parser.state = LD2450_PARSER_COMMAND_ACK;
-                    data->parser.pos = 1;
-                    data->parser.frame[0] = byte;
-                    len--;
-                    buf++;
-                } 
-                else 
-                {
-                    len--;
-                    buf++;
+                    parser->state = LD2450_PARSER_COMMAND_ACK;
                 }
+                else
+                {
+                    break;
+                }
+
+                parser->pos = 1;
+                parser->frame[0] = byte;
             }
             break;
 
             case LD2450_PARSER_REPORT:
             {
-                if (data->parser.pos < LD2450_REPORT_HEADER_SIZE)
+                if (parser->pos < LD2450_REPORT_HEADER_SIZE)
                 {
-                    if (byte == ld2450_report_header[data->parser.pos])
+                    if (byte == ld2450_report_header[parser->pos])
                     {
-                        data->parser.frame[data->parser.pos++] = byte;
-                        len--;
-                        buf++;
+                        parser->frame[parser->pos++] = byte;
                     }
                     else
                     {
-                        ld2450_parser_reset(&data->parser);
+                        ld2450_parser_reset(parser);
+                        consumed = false;
                     }
 
-                    continue;
+                    break;
                 }
 
-                data->parser.frame[data->parser.pos++] = byte;
-                len--;
-                buf++;
+                parser->frame[parser->pos++] = byte;
 
-                if (data->parser.pos == LD2450_REPORT_SIZE)
+                if (parser->pos == LD2450_REPORT_SIZE)
                 {
-                    if (memcmp(&data->parser.frame[LD2450_REPORT_SIZE - LD2450_REPORT_TAIL_SIZE],
+                    if (memcmp(&parser->frame[LD2450_REPORT_SIZE - LD2450_REPORT_TAIL_SIZE],
                             ld2450_report_tail, LD2450_REPORT_TAIL_SIZE) == 0)
                     {
-                        ld2450_process_report(data, data->parser.frame);
+                        ld2450_process_report(data, parser->frame);
                     }
 
-                    ld2450_parser_reset(&data->parser);
+                    ld2450_parser_reset(parser);
                 }
             }
             break;
 
             case LD2450_PARSER_COMMAND_ACK:
             {
-                if (data->parser.pos < LD2450_COMMAND_HEADER_SIZE)
+                if (parser->pos < LD2450_COMMAND_HEADER_SIZE)
                 {
-                    if (byte == ld2450_command_header[data->parser.pos])
+                    if (byte == ld2450_command_header[parser->pos])
                     {
-                        data->parser.frame[data->parser.pos++] = byte;
-                        len--;
-                        buf++;
+                        parser->frame[parser->pos++] = byte;
                     }
                     else
                     {
-                        ld2450_parser_reset(&data->parser);
+                        ld2450_parser_reset(parser);
+                        consumed = false;
                     }
 
-                    continue;
+                    break;
                 }
 
-                if (data->parser.pos < LD2450_COMMAND_HEADER_SIZE + LD2450_COMMAND_LENGTH_SIZE)
+                if (parser->pos < LD2450_COMMAND_HEADER_SIZE + LD2450_COMMAND_LENGTH_SIZE)
                 {
-                    data->parser.frame[data->parser.pos++] = byte;
-                    len--;
-                    buf++;  
-                    
-                    continue;
+                    parser->frame[parser->pos++] = byte;
+                    break;
                 }
-                else if (data->parser.pos == LD2450_COMMAND_HEADER_SIZE + LD2450_COMMAND_LENGTH_SIZE)
-                {
-                    size_t in_frame_data_len = sys_get_le16(&data->parser.frame[LD2450_COMMAND_HEADER_SIZE]);
 
-                    data->parser.expected_len = LD2450_COMMAND_HEADER_SIZE + LD2450_COMMAND_LENGTH_SIZE +
+                if (parser->pos == LD2450_COMMAND_HEADER_SIZE + LD2450_COMMAND_LENGTH_SIZE)
+                {
+                    uint16_t in_frame_data_len =
+                        sys_get_le16(&parser->frame[LD2450_COMMAND_HEADER_SIZE]);
+
+                    parser->expected_len = LD2450_COMMAND_HEADER_SIZE + LD2450_COMMAND_LENGTH_SIZE +
                         in_frame_data_len + LD2450_COMMAND_TAIL_SIZE;
 
-                    if (data->parser.expected_len > LD2450_FRAME_SIZE) 
+                    if (parser->expected_len > LD2450_FRAME_SIZE) 
                     {
-                        LOG_WRN("Invalid command length: %zu", data->parser.expected_len);
-
-                        ld2450_parser_reset(&data->parser);
-                        continue;
+                        ld2450_parser_reset(parser);
+                        consumed = false;
+                        break;
                     }
                 }
 
-                data->parser.frame[data->parser.pos++] = byte;
-                len--;
-                buf++;  
+                parser->frame[parser->pos++] = byte;
 
-                if (data->parser.pos == data->parser.expected_len)
+                if (parser->pos == parser->expected_len)
                 {
-                    if (memcmp(&data->parser.frame[data->parser.expected_len - LD2450_COMMAND_TAIL_SIZE], 
+                    if (memcmp(&parser->frame[parser->expected_len - LD2450_COMMAND_TAIL_SIZE], 
                             ld2450_command_tail, LD2450_COMMAND_TAIL_SIZE) == 0)
                     {
-                        ld2450_process_command_ack(data, data->parser.frame);
+                        ld2450_process_command_ack(data, parser->frame);
                     }
 
-                    ld2450_parser_reset(&data->parser);
+                    ld2450_parser_reset(parser);
                 }
             }
             break;
+        }
+
+        if (consumed) 
+        {
+            buf++;
+            len--;
         }
     }   
 }
