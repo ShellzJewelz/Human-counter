@@ -6,7 +6,12 @@
 
 #include <ld2450.h>
 
-#define BLINK_INTERVAL (500)
+#define COUNT_LED_BIT0 (DK_LED1)
+#define COUNT_LED_BIT1 (DK_LED2)
+#define PRESENCE_LED   (DK_LED3)
+#define BLE_LED        (DK_LED4)
+#define BLE_LED_BLINK  (500)
+
 LOG_MODULE_REGISTER(main);
 
 static bool bluetooth_enabled = false;
@@ -19,9 +24,9 @@ static const struct gpio_dt_spec presence_gpio =
     GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), presence_gpios);
 
 static void ld2450_callback(const struct device* dev, struct ld2450_event* evt);
-static void presence_gpio_callback(const struct device* port, struct gpio_callback* cb, gpio_port_pins_t pins);
 static void bluetooth_led_work(struct k_work* work);
 static void button_handler(uint32_t button_state, uint32_t has_changed);
+static void presence_gpio_callback(const struct device* port, struct gpio_callback* cb, gpio_port_pins_t pins);
 
 int main(void)
 {
@@ -68,20 +73,15 @@ static void ld2450_callback(const struct device* dev, struct ld2450_event* evt)
 {
     if (evt->type == LD2450_EVENT_REPORT)
     {
-        if (evt->data.report.targets[0].valid)
-            dk_set_led(DK_LED1, 1);
-        else
-            dk_set_led(DK_LED1, 0);
-        
-        if (evt->data.report.targets[1].valid)
-            dk_set_led(DK_LED2, 1);
-        else
-            dk_set_led(DK_LED2, 0);
+        uint32_t target_count = 0;
 
-        if (evt->data.report.targets[2].valid)
-            dk_set_led(DK_LED3, 1);
-        else
-            dk_set_led(DK_LED3, 0);
+        for (uint32_t i = 0; i < LD2450_MAX_TARGETS; i++)
+        {
+            target_count += (evt->data.report.targets[i].valid ? 1 : 0);
+        }
+
+        dk_set_led(COUNT_LED_BIT0, target_count & BIT(0));
+        dk_set_led(COUNT_LED_BIT1, target_count & BIT(1));
     }
 
     if (evt->type == LD2450_EVENT_COMMAND_ACK)
@@ -102,10 +102,10 @@ static void bluetooth_led_work(struct k_work* work)
 
     struct k_work_delayable* dwork = k_work_delayable_from_work(work);
 
-    dk_set_led(DK_LED4, led_state);
+    dk_set_led(BLE_LED, led_state);
     led_state = !led_state;
 
-    k_work_schedule(dwork, K_MSEC(BLINK_INTERVAL));
+    k_work_schedule(dwork, K_MSEC(BLE_LED_BLINK));
 }
 
 static void button_handler(uint32_t button_state, uint32_t has_changed)
@@ -132,7 +132,7 @@ static void button_handler(uint32_t button_state, uint32_t has_changed)
                 ld2450_cmd_enable_config(ld2450_dev);
                 ld2450_cmd_set_bluetooth(ld2450_dev, true);
                 ld2450_cmd_end_config(ld2450_dev);
-                k_work_schedule(&led_dwork, K_MSEC(BLINK_INTERVAL));
+                k_work_schedule(&led_dwork, K_MSEC(BLE_LED_BLINK));
             }
         }
     }
@@ -142,6 +142,10 @@ static void presence_gpio_callback(const struct device* port, struct gpio_callba
 {
     if (port == presence_gpio.port && pins == BIT(presence_gpio.pin))
     {
-
+        int val = gpio_pin_get_dt(&presence_gpio);
+        if (val >= 0)
+        {
+            dk_set_led(PRESENCE_LED, (uint32_t)val);
+        }
     }
 }
