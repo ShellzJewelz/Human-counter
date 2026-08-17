@@ -1,10 +1,12 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
+#include <zephyr/logging/log.h>
 #include <dk_buttons_and_leds.h>
 
 #include <ld2450.h>
 
 #define BLINK_INTERVAL (500)
+LOG_MODULE_REGISTER(main);
 
 static bool bluetooth_enabled = false;
 static struct k_work_delayable led_dwork;
