@@ -1,0 +1,9 @@
+tests:
+  # section.subsection
+  sample.testing.ztest:
+    build_only: true
+    platform_allow:
+      - nrf9151dk/nrf9151/ns
+    integration_platforms:
+      - nrf9151dk/nrf9151/ns
+    tags: test_framework
