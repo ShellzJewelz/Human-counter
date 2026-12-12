@@ -73,12 +73,36 @@ int main(void)
     {
         ld2450_event_callback_set(ld2450_dev, ld2450_callback);
         ld2450_cmd_enable_config(ld2450_dev);
-        ld2450_cmd_multi_target(ld2450_dev);
+        k_sleep(K_MSEC(100));
         ld2450_cmd_set_baudrate(ld2450_dev, LD2450_BAUDRATE_115200);
+        k_sleep(K_MSEC(100));
+        ld2450_cmd_multi_target(ld2450_dev);
         ld2450_cmd_end_config(ld2450_dev);
+        k_sleep(K_MSEC(100));
     }
 
     return 0;
+}
+
+static inline int16_t parse_hlk_coordinate(uint16_t raw_val) 
+{
+    // Extract sign bit (Bit 15) and calculate coordinate
+    if (raw_val & 0x8000) 
+    {
+        // Positive coordinate: Mask out the sign bit (subtract 0x8000 or 32768)
+        return (int16_t)(raw_val & 0x7FFF);
+    } 
+    else 
+    {
+        // Negative coordinate: Value represents negative distance
+        return -(int16_t)raw_val;
+    }
+}
+
+static void ld2450_coordinate_parse(int16_t x_mm, int16_t y_mm, int16_t* x_out, int16_t* y_out)
+{
+    *x_out = parse_hlk_coordinate(x_mm);
+    *y_out = parse_hlk_coordinate(y_mm);
 }
 
 static void ld2450_callback(const struct device* dev, struct ld2450_event* evt)
@@ -89,7 +113,16 @@ static void ld2450_callback(const struct device* dev, struct ld2450_event* evt)
 
         for (uint32_t i = 0; i < LD2450_MAX_TARGETS; i++)
         {
-            target_count += (evt->data.report.targets[i].valid ? 1 : 0);
+            if (evt->data.report.targets[i].valid)
+            {
+                target_count += 1;
+            
+                int16_t x, y;
+                ld2450_coordinate_parse(evt->data.report.targets[i].x_mm, 
+                    evt->data.report.targets[i].y_mm, &x, &y);
+
+                LOG_INF("Target at (x, y) (%d, %d)", x, y);
+            }
         }
 
         #if IS_ENABLED(CONFIG_DK_LIBRARY)
@@ -98,14 +131,20 @@ static void ld2450_callback(const struct device* dev, struct ld2450_event* evt)
         #endif
     }
 
-    if (evt->type == LD2450_EVENT_COMMAND_ACK)
+    if (evt->type == LD2450_EVENT_COMMAND_ACK && evt->data.ack.result == LD2450_ACK_SUCCESS)
     {
-        if (evt->data.ack.command == LD2450_CMD_BLUETOOTH_SETUP && evt->data.ack.result == LD2450_ACK_SUCCESS)
+        if (evt->data.ack.command == LD2450_CMD_BLUETOOTH_SETUP)
         {
             LOG_INF("LD2450 bluetooth set up. Restarting module");
             ld2450_cmd_enable_config(ld2450_dev);
             ld2450_cmd_restart(ld2450_dev);
             ld2450_cmd_end_config(ld2450_dev);
+        }
+
+        if (evt->data.ack.command == LD2450_CMD_GET_FIRMWARE_VERSION)
+        {
+            LOG_INF("Firmware version %u.%u.%u", 
+                evt->data.ack.firmware.firmware_type, evt->data.ack.firmware.major, evt->data.ack.firmware.minor);
         }
     }
 }
