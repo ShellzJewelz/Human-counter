@@ -620,7 +620,8 @@ static int ld2450_decode_command_ack(
         break;
 
     case LD2450_CMD_GET_FIRMWARE_VERSION:
-        if (data_len != 12) 
+        // 12 for ld2450 14 for ld2453 
+        if (data_len != 12 && data_len != 14) 
         {
             return -EINVAL;
         }
