@@ -1,0 +1,21 @@
+source "Kconfig.zephyr"
+
+configdefault DK_LIBRARY
+    default y if BOARD_NRF9151DK
+    default n if !BOARD_NRF9151DK
+
+config MAX_TRACKED_TARGETS
+    int "Maximum number of tracked targets"
+    range 1 128
+    default 64
+    help
+      Maximum number of targets maintained by the tracking algorithm.
+
+config TARGET_ASSOCIATION_RADIUS_CM
+    int "Target association error tolerance"
+    range 5 100
+    default 30
+    help
+      Maximum distance between a radar observation and
+      the predicted position of a tracked target.
+
