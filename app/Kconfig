@@ -4,8 +4,8 @@ configdefault DK_LIBRARY
     default y if BOARD_NRF9151DK
     default n if !BOARD_NRF9151DK
 
-config MAX_TRACKED_TARGETS
-    int "Maximum number of tracked targets"
+config MAX_TARGET_POOL_SIZE
+    int "Maximum number of targets in a target pool"
     range 1 128
     default 64
     help

@@ -3,7 +3,7 @@
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/gpio.h>
 #include "radar_ctrl.h"
-#include "target_pool.h"
+#include "target_mgmt.h"
 
 #if IS_ENABLED(CONFIG_DK_LIBRARY)
 #include <dk_buttons_and_leds.h>
@@ -21,18 +21,6 @@ static const struct gpio_dt_spec presence_gpio =
 
 static void presence_gpio_callback(
     const struct device* port, struct gpio_callback* cb, gpio_port_pins_t pins);
-
-static void notification_callback(int16_t x, int16_t y, int16_t res);
-
-static void debug_targets_work_handler(struct k_work* work)
-{
-    //target_pool_debug_tagets();
-    k_work_schedule(k_work_delayable_from_work(work), K_MSEC(1000));
-}
-
-K_WORK_DELAYABLE_DEFINE(debug_targets_work, debug_targets_work_handler);
-
-static struct target_pool tracking_array;
 
 int main(void)
 {
@@ -59,19 +47,15 @@ int main(void)
         return ret;
     }
 
-    target_pool_init(&tracking_array);
-
     ret = radar_ctrl_init();
     if (ret < 0) {
         return ret;
     }
-    
-    ret = radar_ctrl_notification_subscribe(notification_callback);
+
+    ret = target_mgmt_init();
     if (ret < 0) {
         return ret;
     }
-
-    k_work_schedule(&debug_targets_work, K_MSEC(1000));
 
     return 0;
 }
@@ -88,38 +72,4 @@ static void presence_gpio_callback(const struct device* port, struct gpio_callba
             #endif
         }
     }
-}
-
-static void notification_callback(int16_t x, int16_t y, int16_t res)
-{
-    LOG_DBG("Target at (%d, %d) @ %d", x, y, res);
-
-    int taget_index = target_pool_associate_target_by_proximity(&tracking_array, x, y);
-    if (taget_index < 0)
-    {
-        LOG_DBG("Adding new target to tracked targets.");
-        int retval = target_pool_add_target(&tracking_array, x, y);
-        if (retval)
-        {
-            LOG_ERR("Could not add new target, error %d.", retval);
-        }
-        else
-        {
-            LOG_DBG("New target added.");
-        }
-    }
-    else
-    {
-        LOG_DBG("Associated target to target %d.", taget_index);
-        int retval = target_pool_update_target(&tracking_array, taget_index, x, y);
-        if (retval)
-        {
-            LOG_ERR("Target %d failed to update, error %d.", taget_index, retval);
-        }
-        else
-        {
-            LOG_DBG("Target %d updated.", taget_index);
-        }
-    }
-
 }

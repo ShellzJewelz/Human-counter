@@ -1,0 +1,127 @@
+#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
+#include "radar_ctrl.h"
+#include "target_pool.h"
+
+LOG_MODULE_REGISTER(target_mgmt);
+
+static struct target_pool target_registry;
+
+static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y);
+static bool target_mgmt_is_within_radius(
+    int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t checked_radius);
+        
+#define TARGET_TIMEOUT_CHECK_SECONDS (1)
+#define TARGET_TIMEOUT_EXPIRED_SECONDS (10)
+static void target_mgmt_target_timeout_handler(struct k_work *work);
+K_WORK_DELAYABLE_DEFINE(target_timeout_work, target_mgmt_target_timeout_handler);
+
+static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res);
+
+int target_mgmt_init(void)
+{
+    int retval;
+    retval = target_pool_init(&target_registry);
+    if (retval)
+    {
+        return retval;
+    }
+
+    retval = radar_ctrl_notification_subscribe(target_mgmt_radar_notification_callback);
+    if (retval)
+    {
+        return retval;
+    }
+
+    retval = k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
+
+    return retval;
+}
+
+static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y)
+{
+    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
+    {
+        struct target* checked_target = &target_registry.targets[current_target_index];
+
+        if (!checked_target->valid)
+        {
+            continue;
+        }
+
+        int16_t checked_radius_mm = CONFIG_TARGET_ASSOCIATION_RADIUS_CM * 10;
+        bool is_within_checked_radius = target_mgmt_is_within_radius(
+            checked_target->x, checked_target->y, target_x, target_y, checked_radius_mm);
+        if (is_within_checked_radius)
+        {
+            return current_target_index;
+        }
+    }
+
+    return -1;
+}
+
+static bool target_mgmt_is_within_radius(int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t checked_radius)
+{
+    int32_t dx = (int32_t)x2 - x1;
+    int32_t dy = (int32_t)y2 - y1;
+    int32_t radius = checked_radius;
+
+    return (dx * dx + dy * dy) <= (radius * radius);
+}
+
+static void target_mgmt_target_timeout_handler(struct k_work *work)
+{
+    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
+    {
+        struct target* checked_target = &target_registry.targets[current_target_index];
+        if (!checked_target->valid)
+        {
+            continue;
+        }
+
+        int64_t current_time = k_uptime_get();
+        if (checked_target->last_seen + TARGET_TIMEOUT_EXPIRED_SECONDS * MSEC_PER_SEC <= current_time)
+        {
+            target_pool_remove_target(&target_registry, current_target_index);
+        }
+    }
+
+    LOG_INF("Current Target Count: %d", target_registry.target_count);
+
+    k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
+}
+
+static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res)
+{
+    LOG_DBG("Target at (%d, %d) @ %d", x, y, res);
+
+    int taget_index = target_mgmt_associate_target_by_proximity(x, y);
+    if (taget_index < 0)
+    {
+        LOG_DBG("Adding new target to tracked targets.");
+        int retval = target_pool_add_target(&target_registry, x, y);
+        if (retval)
+        {
+            LOG_ERR("Could not add new target, error %d.", retval);
+        }
+        else
+        {
+            LOG_DBG("New target added.");
+        }
+    }
+    else
+    {
+        LOG_DBG("Associated target to target %d.", taget_index);
+        int retval = target_pool_update_target(&target_registry, taget_index, x, y);
+        if (retval)
+        {
+            LOG_ERR("Target %d failed to update, error %d.", taget_index, retval);
+        }
+        else
+        {
+            LOG_DBG("Target %d updated.", taget_index);
+        }
+    }
+}
