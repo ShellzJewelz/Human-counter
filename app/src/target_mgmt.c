@@ -6,21 +6,39 @@
 
 LOG_MODULE_REGISTER(target_mgmt);
 
+static size_t total_counted_targets;
 static struct target_pool target_registry;
 
 static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y);
 static bool target_mgmt_is_within_radius(
     int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t checked_radius);
-        
-#define TARGET_TIMEOUT_CHECK_SECONDS (1)
-#define TARGET_TIMEOUT_EXPIRED_SECONDS (10)
+static bool target_mgmt_is_within_count_area(const struct target *target);
+
+#define TARGET_TIMEOUT_CHECK_SECONDS    (1)
+#define TARGET_TIMEOUT_EXPIRED_SECONDS  (10)
 static void target_mgmt_target_timeout_handler(struct k_work *work);
+static void target_mgmt_target_recount_handler(struct k_work *work);
 K_WORK_DELAYABLE_DEFINE(target_timeout_work, target_mgmt_target_timeout_handler);
+K_WORK_DELAYABLE_DEFINE(target_recount_work, target_mgmt_target_recount_handler);
 
 static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res);
 
+#define START_COUNT_AREA_X              (0)
+#define START_COUNT_AREA_Y              (INT16_MAX)
+#define END_COUNT_AREA_X                (0)
+#define END_COUNT_AREA_Y                (0)
+
+#define COUNT_AREA_HYSTERESIS_CM        (15)   
+
+#define CM_PER_MM                       (10)
+
+#define COUNT_AREA_HYSTERESIS_MM        (COUNT_AREA_HYSTERESIS_CM * CM_PER_MM) 
+#define TARGET_ASSOCIATION_RADIUS_MM    (CONFIG_TARGET_ASSOCIATION_RADIUS_CM * CM_PER_MM)
+
 int target_mgmt_init(void)
 {
+    total_counted_targets = 0;
+
     int retval;
     retval = target_pool_init(&target_registry);
     if (retval)
@@ -50,7 +68,7 @@ static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t t
             continue;
         }
 
-        int16_t checked_radius_mm = CONFIG_TARGET_ASSOCIATION_RADIUS_CM * 10;
+        const int16_t checked_radius_mm = TARGET_ASSOCIATION_RADIUS_MM;
         bool is_within_checked_radius = target_mgmt_is_within_radius(
             checked_target->x, checked_target->y, target_x, target_y, checked_radius_mm);
         if (is_within_checked_radius)
@@ -71,8 +89,30 @@ static bool target_mgmt_is_within_radius(int16_t x1, int16_t y1, int16_t x2, int
     return (dx * dx + dy * dy) <= (radius * radius);
 }
 
+static bool target_mgmt_is_within_count_area(const struct target *target)
+{
+    if (target == NULL) 
+    {
+        return false;
+    }
+
+    if (!target->valid)
+    {
+        return false;
+    }
+
+    int32_t min_x = MIN(START_COUNT_AREA_X, END_COUNT_AREA_X) - COUNT_AREA_HYSTERESIS_MM;
+    int32_t max_x = MAX(START_COUNT_AREA_X, END_COUNT_AREA_X) + COUNT_AREA_HYSTERESIS_MM;
+    int32_t min_y = MIN(START_COUNT_AREA_Y, END_COUNT_AREA_Y);
+    int32_t max_y = MAX(START_COUNT_AREA_Y, END_COUNT_AREA_Y);
+
+    return (target->x >= min_x && target->x <= max_x && target->y >= min_y && target->y <= max_y);
+}
+
 static void target_mgmt_target_timeout_handler(struct k_work *work)
 {
+    static size_t last_target_count = 0;
+
     for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
     {
         struct target* checked_target = &target_registry.targets[current_target_index];
@@ -88,9 +128,45 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
         }
     }
 
-    LOG_INF("Current Target Count: %d", target_registry.target_count);
+    if (last_target_count != target_registry.target_count)
+    {
+        LOG_INF("Current Target Count: %d", target_registry.target_count);
+    }
+
+    last_target_count = target_registry.target_count;
 
     k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
+}
+
+static void target_mgmt_target_recount_handler(struct k_work *work)
+{
+    bool changed = false;
+
+    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
+    {
+        struct target* checked_target = &target_registry.targets[current_target_index];
+        if (!checked_target->valid)
+        {
+            continue;
+        }
+
+        if (checked_target->counted)
+        {
+            continue;
+        }
+
+        if (target_mgmt_is_within_count_area(checked_target))
+        {
+            checked_target->counted = true;
+            total_counted_targets++;
+            changed = true;
+        }
+    }
+
+    if (changed)
+    {
+        LOG_INF("Total Counted Tragets: %d", total_counted_targets);
+    }
 }
 
 static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res)
@@ -124,4 +200,6 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
             LOG_DBG("Target %d updated.", taget_index);
         }
     }
+
+    k_work_schedule(&target_recount_work, K_MSEC(100)); 
 }
