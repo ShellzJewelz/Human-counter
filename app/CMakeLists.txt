@@ -12,4 +12,4 @@ target_include_directories(app PRIVATE src)
 
 target_sources(app PRIVATE src/main.c)
 target_sources(app PRIVATE src/radar_ctrl.c)
-target_sources(app PRIVATE src/targets_mgmt.c)
+target_sources(app PRIVATE src/target_pool.c)
