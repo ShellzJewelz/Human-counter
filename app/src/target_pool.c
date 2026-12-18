@@ -49,7 +49,14 @@ int target_pool_remove_target(struct target_pool* target_registry, int target_in
         return -EINVAL;
     }
     
-    return target_pool_free(target_registry, target_index);
+    int retval = target_pool_free(target_registry, target_index);
+    if (retval == 0)
+    {
+        struct target* target = &target_registry->targets[target_index];
+        memset(target, 0, sizeof(*target));
+    }
+
+    return retval;
 }
 
 int target_pool_update_target(struct target_pool* target_registry, int target_index, int16_t target_x, int16_t target_y)
@@ -107,7 +114,6 @@ static int target_pool_alloc(struct target_pool* target_registry)
         if (allocated)
         {
             target_registry->target_count += 1;
-            target_registry->targets[allocated_target_index].valid = true;
         }
         else
         {
@@ -135,8 +141,6 @@ static int target_pool_free(struct target_pool* target_registry, int target_inde
         {
             target_registry->target_count = 0;
         }
-
-        target_registry->targets[target_index].valid = false;
     }
     else
     {
