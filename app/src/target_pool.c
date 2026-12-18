@@ -33,8 +33,9 @@ int target_pool_add_target(struct target_pool* target_registry, int16_t target_x
         new_target->y = target_y;
         new_target->counted = false;
         new_target->last_seen = target_pool_get_current_time();
+        new_target->valid = true;
 
-        return 0;
+        return new_target_index;
     }
     else
     {
