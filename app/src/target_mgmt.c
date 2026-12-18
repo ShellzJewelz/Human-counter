@@ -17,9 +17,7 @@ static bool target_mgmt_is_within_count_area(const struct target *target);
 #define TARGET_TIMEOUT_CHECK_SECONDS    (1)
 #define TARGET_TIMEOUT_EXPIRED_SECONDS  (10)
 static void target_mgmt_target_timeout_handler(struct k_work *work);
-static void target_mgmt_target_recount_handler(struct k_work *work);
 K_WORK_DELAYABLE_DEFINE(target_timeout_work, target_mgmt_target_timeout_handler);
-K_WORK_DELAYABLE_DEFINE(target_recount_work, target_mgmt_target_recount_handler);
 
 static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res);
 
@@ -138,49 +136,18 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
     k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
 }
 
-static void target_mgmt_target_recount_handler(struct k_work *work)
-{
-    bool changed = false;
-
-    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
-    {
-        struct target* checked_target = &target_registry.targets[current_target_index];
-        if (!checked_target->valid)
-        {
-            continue;
-        }
-
-        if (checked_target->counted)
-        {
-            continue;
-        }
-
-        if (target_mgmt_is_within_count_area(checked_target))
-        {
-            checked_target->counted = true;
-            total_counted_targets++;
-            changed = true;
-        }
-    }
-
-    if (changed)
-    {
-        LOG_INF("Total Counted Tragets: %d", total_counted_targets);
-    }
-}
-
 static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res)
 {
     LOG_DBG("Target at (%d, %d) @ %d", x, y, res);
 
-    int taget_index = target_mgmt_associate_target_by_proximity(x, y);
-    if (taget_index < 0)
+    int target_index = target_mgmt_associate_target_by_proximity(x, y);
+    if (target_index < 0)
     {
         LOG_DBG("Adding new target to tracked targets.");
-        int retval = target_pool_add_target(&target_registry, x, y);
-        if (retval)
+        target_index = target_pool_add_target(&target_registry, x, y);
+        if (target_index < 0)
         {
-            LOG_ERR("Could not add new target, error %d.", retval);
+            LOG_ERR("Could not add new target, error %d.", target_index);
         }
         else
         {
@@ -189,17 +156,25 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
     }
     else
     {
-        LOG_DBG("Associated target to target %d.", taget_index);
-        int retval = target_pool_update_target(&target_registry, taget_index, x, y);
+        LOG_DBG("Associated target to target %d.", target_index);
+        int retval = target_pool_update_target(&target_registry, target_index, x, y);
         if (retval)
         {
-            LOG_ERR("Target %d failed to update, error %d.", taget_index, retval);
+            LOG_ERR("Target %d failed to update, error %d.", target_index, retval);
         }
         else
         {
-            LOG_DBG("Target %d updated.", taget_index);
+            LOG_DBG("Target %d updated.", target_index);
         }
     }
 
-    k_work_schedule(&target_recount_work, K_MSEC(100)); 
+    if (target_index >= 0 && target_index < CONFIG_MAX_TARGET_POOL_SIZE)
+    {
+        if (target_mgmt_is_within_count_area(&target_registry.targets[target_index]))
+        {
+            target_registry.targets[target_index].counted = true;
+            total_counted_targets++;
+            LOG_INF("Total Counted Tragets: %d", total_counted_targets);
+        }
+    }
 }
