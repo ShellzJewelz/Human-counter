@@ -1,5 +1,8 @@
-#include <zephyr/kernel.h>
+#include <zephyr/logging/log.h>
+
 #include "target_pool.h"
+
+LOG_MODULE_REGISTER(target_pool);
 
 static int target_pool_alloc(struct target_pool* targets);
 static int target_pool_free(struct target_pool* target_registry, int target_index);
@@ -14,6 +17,12 @@ int target_pool_init(struct target_pool* target_registry)
 
     memset(target_registry, 0, sizeof(*target_registry));
 
+    if (k_mutex_init(&target_registry->lock) != 0)
+    {
+        LOG_ERR("Failed to initialize target pool lock.");
+        return -EACCES;
+    }
+
     return 0;
 }
 
@@ -22,6 +31,12 @@ int target_pool_add_target(struct target_pool* target_registry, int16_t target_x
     if (target_registry == NULL)
     {
         return -EINVAL;
+    }
+
+    if (target_pool_lock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to lock target pool.");
+        return -EACCES;
     }
 
     struct target* new_target;
@@ -34,13 +49,19 @@ int target_pool_add_target(struct target_pool* target_registry, int16_t target_x
         new_target->counted = false;
         new_target->last_seen = target_pool_get_current_time();
         new_target->valid = true;
-
-        return new_target_index;
     }
     else
     {
-        return -ENOMEM;
+        new_target_index = -ENOMEM;
     }
+
+    if (target_pool_unlock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to unlock target pool.");
+        return -EACCES;
+    }
+
+    return new_target_index;
 }
 
 int target_pool_remove_target(struct target_pool* target_registry, int target_index)
@@ -49,12 +70,24 @@ int target_pool_remove_target(struct target_pool* target_registry, int target_in
     {
         return -EINVAL;
     }
+
+    if (target_pool_lock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to lock target pool.");
+        return -EACCES;
+    }
     
     int retval = target_pool_free(target_registry, target_index);
     if (retval == 0)
     {
         struct target* target = &target_registry->targets[target_index];
         memset(target, 0, sizeof(*target));
+    }
+
+    if (target_pool_unlock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to unlock target pool.");
+        return -EACCES;
     }
 
     return retval;
@@ -72,18 +105,53 @@ int target_pool_update_target(struct target_pool* target_registry, int target_in
         return -EINVAL;
     }
 
+    if (target_pool_lock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to lock target pool.");
+        return -EACCES;
+    }
+
+    int retval = 0;
     struct target* target = &target_registry->targets[target_index];
 
-    if (!target->valid)
+    if (target->valid)
+    {
+        target->x = target_x;
+        target->y = target_y;
+        target->last_seen = target_pool_get_current_time();
+    }
+    else
+    {
+        retval = -EINVAL;
+    }
+
+    if (target_pool_unlock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to unlock target pool.");
+        return -EACCES;
+    }
+
+    return retval;
+}
+
+int target_pool_lock(struct target_pool* target_registry)
+{
+    if (target_registry == NULL)
     {
         return -EINVAL;
     }
 
-    target->x = target_x;
-    target->y = target_y;
-    target->last_seen = target_pool_get_current_time();
+    return k_mutex_lock(&target_registry->lock, K_FOREVER);
+}
 
-    return 0;
+int target_pool_unlock(struct target_pool* target_registry)
+{
+    if (target_registry == NULL)
+    {
+        return -EINVAL;
+    }
+
+    return k_mutex_unlock(&target_registry->lock);
 }
 
 static int target_pool_alloc(struct target_pool* target_registry)
@@ -91,6 +159,12 @@ static int target_pool_alloc(struct target_pool* target_registry)
     if (target_registry == NULL)
     {
         return -EINVAL;
+    }
+
+    if (target_pool_lock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to lock target pool.");
+        return -EACCES;
     }
 
     int allocated_target_index;
@@ -122,6 +196,12 @@ static int target_pool_alloc(struct target_pool* target_registry)
         }
     }
 
+    if (target_pool_unlock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to unlock target pool.");
+        return -EACCES;
+    }
+
     return allocated_target_index;
 }
 
@@ -131,6 +211,14 @@ static int target_pool_free(struct target_pool* target_registry, int target_inde
     {
         return -EINVAL;
     }
+
+    if (target_pool_lock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to lock target pool.");
+        return -EACCES;
+    }
+
+    int retval = 0;
 
     if (target_registry->targets[target_index].valid)
     {
@@ -145,10 +233,16 @@ static int target_pool_free(struct target_pool* target_registry, int target_inde
     }
     else
     {
-        return -EINVAL;
+        retval = -EINVAL;
     }
 
-    return 0;
+    if (target_pool_unlock(target_registry) != 0)
+    {
+        LOG_ERR("Failed to unlock target pool.");
+        return -EACCES;
+    }
+
+    return retval;
 }
 
 static inline int64_t target_pool_get_current_time(void)

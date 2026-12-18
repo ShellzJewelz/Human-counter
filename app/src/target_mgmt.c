@@ -57,7 +57,15 @@ int target_mgmt_init(void)
 
 static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y)
 {
-    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
+    if (target_pool_lock(&target_registry) != 0)
+    {
+        return -EACCES;
+    }
+
+    bool found = false;
+    int target_index = -1;
+
+    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE && !found; current_target_index++)
     {
         struct target* checked_target = &target_registry.targets[current_target_index];
 
@@ -71,11 +79,17 @@ static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t t
             checked_target->x, checked_target->y, target_x, target_y, checked_radius_mm);
         if (is_within_checked_radius)
         {
-            return current_target_index;
+            target_index = current_target_index;
+            found = true;
         }
     }
 
-    return -1;
+    if (target_pool_unlock(&target_registry) != 0)
+    {
+        return -EACCES;
+    }
+
+    return target_index;
 }
 
 static bool target_mgmt_is_within_radius(int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t checked_radius)
@@ -111,6 +125,11 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
 {
     static size_t last_target_count = 0;
 
+    if (target_pool_lock(&target_registry) != 0)
+    {
+        return;
+    }
+    
     for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
     {
         struct target* checked_target = &target_registry.targets[current_target_index];
@@ -132,6 +151,11 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
     }
 
     last_target_count = target_registry.target_count;
+
+    if (target_pool_unlock(&target_registry) != 0)
+    {
+        return;
+    }
 
     k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
 }
@@ -170,11 +194,26 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
 
     if (target_index >= 0 && target_index < CONFIG_MAX_TARGET_POOL_SIZE)
     {
-        if (target_mgmt_is_within_count_area(&target_registry.targets[target_index]))
+        if (target_pool_lock(&target_registry) != 0)
         {
-            target_registry.targets[target_index].counted = true;
-            total_counted_targets++;
-            LOG_INF("Total Counted Tragets: %d", total_counted_targets);
+            return;
+        }
+
+        struct target* checked_target = &target_registry.targets[target_index];
+
+        if (checked_target->valid && !checked_target->counted)
+        {
+            if (target_mgmt_is_within_count_area(checked_target))
+            {
+                checked_target->counted = true;
+                total_counted_targets++;
+                LOG_INF("Total Counted Tragets: %d", total_counted_targets);
+            }
+        }
+
+        if (target_pool_unlock(&target_registry) != 0)
+        {
+            return;
         }
     }
 }
