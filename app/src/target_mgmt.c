@@ -10,12 +10,10 @@ static size_t total_counted_targets;
 static struct target_pool target_registry;
 
 static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y);
-static bool target_mgmt_is_within_radius(
-    int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t checked_radius);
 static bool target_mgmt_is_within_count_area(const struct target *target);
 
 #define TARGET_TIMEOUT_CHECK_SECONDS    (1)
-#define TARGET_TIMEOUT_EXPIRED_SECONDS  (10)
+#define TARGET_TIMEOUT_EXPIRED_SECONDS  (5)
 static void target_mgmt_target_timeout_handler(struct k_work *work);
 K_WORK_DELAYABLE_DEFINE(target_timeout_work, target_mgmt_target_timeout_handler);
 
@@ -62,25 +60,26 @@ static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t t
         return -EACCES;
     }
 
-    bool found = false;
-    int target_index = -1;
+    int best_index = -ENOENT;
+    int64_t best_distance_sq = INT64_MAX;
+    const int64_t RADIUS_SQ = (int64_t)TARGET_ASSOCIATION_RADIUS_MM * TARGET_ASSOCIATION_RADIUS_MM;
 
-    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE && !found; current_target_index++)
+    for (int i = 0; i < CONFIG_MAX_TARGET_POOL_SIZE; i++)
     {
-        struct target* checked_target = &target_registry.targets[current_target_index];
-
-        if (!checked_target->valid)
+        const struct target *candidate = &target_registry.targets[i];
+        if (!candidate->valid) 
         {
             continue;
         }
 
-        const int16_t checked_radius_mm = TARGET_ASSOCIATION_RADIUS_MM;
-        bool is_within_checked_radius = target_mgmt_is_within_radius(
-            checked_target->x, checked_target->y, target_x, target_y, checked_radius_mm);
-        if (is_within_checked_radius)
+        int64_t dx = (int64_t)target_x - candidate->x;
+        int64_t dy = (int64_t)target_y - candidate->y;
+        int64_t distance_sq = dx * dx + dy * dy;
+
+        if (distance_sq <= RADIUS_SQ && distance_sq < best_distance_sq) 
         {
-            target_index = current_target_index;
-            found = true;
+            best_distance_sq = distance_sq;
+            best_index = i;
         }
     }
 
@@ -89,16 +88,7 @@ static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t t
         return -EACCES;
     }
 
-    return target_index;
-}
-
-static bool target_mgmt_is_within_radius(int16_t x1, int16_t y1, int16_t x2, int16_t y2, int16_t checked_radius)
-{
-    int32_t dx = (int32_t)x2 - x1;
-    int32_t dy = (int32_t)y2 - y1;
-    int32_t radius = checked_radius;
-
-    return (dx * dx + dy * dy) <= (radius * radius);
+    return best_index;
 }
 
 static bool target_mgmt_is_within_count_area(const struct target *target)
@@ -130,9 +120,9 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
         return;
     }
     
-    for (int current_target_index = 0; current_target_index < CONFIG_MAX_TARGET_POOL_SIZE; current_target_index++)
+    for (int i = 0; i < CONFIG_MAX_TARGET_POOL_SIZE; i++)
     {
-        struct target* checked_target = &target_registry.targets[current_target_index];
+        struct target* checked_target = &target_registry.targets[i];
         if (!checked_target->valid)
         {
             continue;
@@ -141,7 +131,7 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
         int64_t current_time = k_uptime_get();
         if (checked_target->last_seen + TARGET_TIMEOUT_EXPIRED_SECONDS * MSEC_PER_SEC <= current_time)
         {
-            target_pool_remove_target(&target_registry, current_target_index);
+            target_pool_remove_target(&target_registry, i);
         }
     }
 
@@ -165,7 +155,20 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
     LOG_DBG("Target at (%d, %d) @ %d", x, y, res);
 
     int target_index = target_mgmt_associate_target_by_proximity(x, y);
-    if (target_index < 0)
+    if (target_index >= 0)
+    {
+        LOG_DBG("Associated target to target %d.", target_index);
+        int retval = target_pool_update_target(&target_registry, target_index, x, y);
+        if (retval)
+        {
+            LOG_ERR("Target %d failed to update, error %d.", target_index, retval);
+        }
+        else
+        {
+            LOG_DBG("Target %d updated.", target_index);
+        }
+    }
+    else if (target_index == -ENOENT)
     {
         LOG_DBG("Adding new target to tracked targets.");
         target_index = target_pool_add_target(&target_registry, x, y);
@@ -180,16 +183,7 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
     }
     else
     {
-        LOG_DBG("Associated target to target %d.", target_index);
-        int retval = target_pool_update_target(&target_registry, target_index, x, y);
-        if (retval)
-        {
-            LOG_ERR("Target %d failed to update, error %d.", target_index, retval);
-        }
-        else
-        {
-            LOG_DBG("Target %d updated.", target_index);
-        }
+        LOG_ERR("Could not associate target, error %d.", target_index);
     }
 
     if (target_index >= 0 && target_index < CONFIG_MAX_TARGET_POOL_SIZE)
