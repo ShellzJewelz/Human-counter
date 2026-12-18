@@ -26,7 +26,7 @@ int target_pool_add_target(struct target_pool* target_registry, int16_t target_x
 
     struct target* new_target;
     int new_target_index = target_pool_alloc(target_registry);
-    if (new_target_index >= 0)
+    if (new_target_index >= 0 && new_target_index < CONFIG_MAX_TARGET_POOL_SIZE)
     {
         new_target = &target_registry->targets[new_target_index];
         new_target->x = target_x;
@@ -38,18 +38,13 @@ int target_pool_add_target(struct target_pool* target_registry, int16_t target_x
     }
     else
     {
-        return new_target_index;
+        return -ENOMEM;
     }
 }
 
 int target_pool_remove_target(struct target_pool* target_registry, int target_index)
 {
-    if (target_registry == NULL || target_index < 0 || target_index > CONFIG_MAX_TARGET_POOL_SIZE)
-    {
-        return -EINVAL;
-    }
-
-    if (target_index >= target_registry->target_count)
+    if (target_registry == NULL || target_index < 0 || target_index >= CONFIG_MAX_TARGET_POOL_SIZE)
     {
         return -EINVAL;
     }
@@ -64,7 +59,7 @@ int target_pool_update_target(struct target_pool* target_registry, int target_in
         return -EINVAL;
     }
 
-    if (target_index < 0 || target_index >= target_registry->target_count)
+    if (target_index < 0 || target_index >= CONFIG_MAX_TARGET_POOL_SIZE)
     {
         return -EINVAL;
     }
