@@ -1,4 +1,5 @@
 #include <zephyr/kernel.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/logging/log.h>
 
 #include "radar_ctrl.h"
@@ -6,7 +7,7 @@
 
 LOG_MODULE_REGISTER(target_mgmt);
 
-static size_t total_counted_targets;
+static atomic_t total_counted_targets;
 static struct target_pool target_registry;
 
 static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y);
@@ -33,7 +34,7 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
 
 int target_mgmt_init(void)
 {
-    total_counted_targets = 0;
+    total_counted_targets = ATOMIC_INIT(0);
 
     int retval;
     retval = target_pool_init(&target_registry);
@@ -200,8 +201,8 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
             if (target_mgmt_is_within_count_area(checked_target))
             {
                 checked_target->counted = true;
-                total_counted_targets++;
-                LOG_INF("Total Counted Tragets: %d", total_counted_targets);
+                atomic_inc(&total_counted_targets);
+                LOG_INF("Total Counted Tragets: %u", (size_t)atomic_get(&total_counted_targets));
             }
         }
 
