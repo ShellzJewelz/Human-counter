@@ -962,7 +962,7 @@ static int ld2450_cmd_set_zone_config_impl(const struct device* dev, const struc
 static int ld2450_event_callback_set_impl(const struct device* dev, ld2450_event_callback_t callback)
 {
     struct ld2450_data* data = dev->data;
-    atomic_ptr_set(& data->callback, callback);
+    atomic_ptr_set(&data->callback, callback);
 
     return 0;
 }
