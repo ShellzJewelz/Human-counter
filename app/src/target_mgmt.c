@@ -5,7 +5,7 @@
 #include "radar_ctrl.h"
 #include "target_pool.h"
 
-LOG_MODULE_REGISTER(target_mgmt);
+LOG_MODULE_REGISTER(target_mgmt, CONFIG_TARGET_MGMT_LOG_LEVEL);
 
 static atomic_t total_counted_targets;
 static struct target_pool target_registry;

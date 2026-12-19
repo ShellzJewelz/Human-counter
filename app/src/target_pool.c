@@ -2,7 +2,7 @@
 
 #include "target_pool.h"
 
-LOG_MODULE_REGISTER(target_pool);
+LOG_MODULE_REGISTER(target_pool, CONFIG_TARGET_POOL_LOG_LEVEL);
 
 static int target_pool_alloc(struct target_pool* targets);
 static int target_pool_free(struct target_pool* target_registry, int target_index);

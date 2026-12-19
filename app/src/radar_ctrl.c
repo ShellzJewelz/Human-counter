@@ -15,7 +15,7 @@ static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_e
 static int16_t radar_ctrl_parse_coordinate(uint16_t raw_value);
 static int radar_ctrl_set_bluetooth(bool is_set);
 
-LOG_MODULE_REGISTER(radar_ctrl);
+LOG_MODULE_REGISTER(radar_ctrl, CONFIG_RADAR_CTRL_LOG_LEVEL);
 
 int radar_ctrl_init(void)
 {

@@ -4,7 +4,7 @@
 
 #include "radar_ctrl.h"
 
-LOG_MODULE_REGISTER(bluetooth_ctrl);
+LOG_MODULE_REGISTER(bluetooth_ctrl, CONFIG_BLUETOOTH_CTRL_LOG_LEVEL);
 
 static bool bluetooth_is_turned_on = false;
 

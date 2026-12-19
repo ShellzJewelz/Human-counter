@@ -19,3 +19,4 @@ config TARGET_ASSOCIATION_RADIUS_CM
       Maximum distance between a radar observation and
       the predicted position of a tracked target.
 
+rsource "Kconfig.logging"

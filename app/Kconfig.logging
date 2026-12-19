@@ -1,0 +1,19 @@
+menu "Application logging configuration"
+
+module = RADAR_CTRL
+module-str = radar_ctrl
+source "${ZEPHYR_BASE}/subsys/logging/Kconfig.template.log_config"
+
+module = TARGET_POOL
+module-str = target_pool
+source "${ZEPHYR_BASE}/subsys/logging/Kconfig.template.log_config"
+
+module = TARGET_MGMT
+module-str = target_mgmt
+source "${ZEPHYR_BASE}/subsys/logging/Kconfig.template.log_config"
+
+module = BLUETOOTH_CTRL
+module-str = bluetooth_ctrl
+source "${ZEPHYR_BASE}/subsys/logging/Kconfig.template.log_config"
+
+endmenu
