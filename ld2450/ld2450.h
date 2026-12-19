@@ -85,6 +85,7 @@ struct ld2450_command_ack
             uint16_t firmware_type;
             uint16_t major;
             uint32_t minor;
+            uint16_t patch;
         } firmware;
 
         struct 
