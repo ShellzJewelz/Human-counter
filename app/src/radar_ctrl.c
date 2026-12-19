@@ -21,7 +21,13 @@ LOG_MODULE_REGISTER(radar_ctrl, CONFIG_RADAR_CTRL_LOG_LEVEL);
 
 int radar_ctrl_init(void)
 {
-    notification_mgmt_init(&notif_mgmt);
+    int retval;
+
+    retval = notification_mgmt_init(&notif_mgmt);
+    if (retval)
+    {
+        return retval;
+    }
 
     if (device_is_ready(ld2450_dev))
     {
