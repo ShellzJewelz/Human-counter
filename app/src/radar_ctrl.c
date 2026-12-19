@@ -2,6 +2,7 @@
 #include <zephyr/device.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/logging/log.h>
+#include <zephyr/drivers/gpio.h>
 
 #include <ld2450.h>
 
@@ -9,9 +10,12 @@
 #include "target_pool.h"
 #include "notification_mgmt.h"
 
+#define RADER_CTRL_POWER_DELAY_MS   (500)
+
 struct notification_mgmt notif_mgmt;
 atomic_t bluetooth_is_supported = ATOMIC_INIT(false);
 static const struct device* ld2450_dev = DEVICE_DT_GET(DT_NODELABEL(ld2450));
+static const struct gpio_dt_spec ld2450_power_gpio = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), radar_power_gpios);
 
 static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_event* evt);
 static int16_t radar_ctrl_parse_coordinate(uint16_t raw_value);
@@ -24,6 +28,18 @@ int radar_ctrl_init(void)
     int retval;
 
     retval = notification_mgmt_init(&notif_mgmt);
+    if (retval)
+    {
+        return retval;
+    }
+    
+    retval = gpio_pin_configure_dt(&ld2450_power_gpio, GPIO_OUTPUT);
+    if (retval)
+    {
+        return retval;
+    }
+
+    retval = radar_ctrl_power_on();
     if (retval)
     {
         return retval;
@@ -45,6 +61,20 @@ int radar_ctrl_init(void)
     }
 
     return 0;
+}
+
+int radar_ctrl_power_on(void)
+{
+    int retval = gpio_pin_set_dt(&ld2450_power_gpio, 1);
+    k_sleep(K_MSEC(RADER_CTRL_POWER_DELAY_MS));
+    return retval;
+}
+
+int radar_ctrl_power_off(void)
+{
+    int retval = gpio_pin_set_dt(&ld2450_power_gpio, 0);
+    k_sleep(K_MSEC(RADER_CTRL_POWER_DELAY_MS));
+    return retval;
 }
 
 int radar_ctrl_notification_subscribe(radar_callback_t callback)

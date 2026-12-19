@@ -4,6 +4,7 @@
 / {
 	zephyr,user {
 		presence-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
+		radar-power-gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
 	};
 
     leds {

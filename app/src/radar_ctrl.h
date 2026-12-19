@@ -12,6 +12,8 @@ enum radar_event
 typedef void (*radar_callback_t)(int32_t event, const void* data, size_t data_size);
 
 int radar_ctrl_init(void);
+int radar_ctrl_power_on(void);
+int radar_ctrl_power_off(void);
 int radar_ctrl_notification_subscribe(radar_callback_t callback);
 int radar_ctrl_notification_unsubscribe(radar_callback_t callback);
 int radar_ctrl_turn_on_bluetooth(void);
