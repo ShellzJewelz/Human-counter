@@ -629,6 +629,15 @@ static int ld2450_decode_command_ack(
         ack->firmware.firmware_type = sys_get_le16(p);
         ack->firmware.major = sys_get_le16(p + 2);
         ack->firmware.minor = sys_get_le32(p + 4);
+
+        if (data_len == 12)
+        {
+            ack->firmware.patch = 0;
+        }
+        else
+        {
+            ack->firmware.patch = sys_get_le16(p + 8);
+        }
         break;
 
     case LD2450_CMD_GET_MAC_ADDRESS:
