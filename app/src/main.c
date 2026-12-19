@@ -2,8 +2,10 @@
 #include <zephyr/device.h>
 #include <zephyr/logging/log.h>
 #include <zephyr/drivers/gpio.h>
+
 #include "radar_ctrl.h"
 #include "target_mgmt.h"
+#include "bluetooth_ctrl.h"
 
 #if IS_ENABLED(CONFIG_DK_LIBRARY)
 #include <dk_buttons_and_leds.h>
