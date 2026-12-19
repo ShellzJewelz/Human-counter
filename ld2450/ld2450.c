@@ -741,7 +741,11 @@ static int ld2450_queue_command(
         return ret;
     }
 
-    k_work_submit(&data->tx_work);
+    ret = k_work_submit(&data->tx_work);
+    if (ret < 0)
+    {
+        return ret;
+    }
 
     return 0;
 }
