@@ -18,7 +18,7 @@ static bool target_mgmt_is_within_count_area(const struct target *target);
 static void target_mgmt_target_timeout_handler(struct k_work *work);
 K_WORK_DELAYABLE_DEFINE(target_timeout_work, target_mgmt_target_timeout_handler);
 
-static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res);
+static void target_mgmt_radar_notification_callback(int32_t event, const void* data, size_t data_size);
 
 #define START_COUNT_AREA_X              (0)
 #define START_COUNT_AREA_Y              (INT16_MAX)
@@ -151,15 +151,22 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
     k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
 }
 
-static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_t res)
+static void target_mgmt_radar_notification_callback(int32_t event, const void* data, size_t data_size)
 {
-    LOG_DBG("Target at (%d, %d) @ %d", x, y, res);
+    if ((enum radar_event)event != RADAR_EVENT_TARGET_REPORT)
+    {
+        return;
+    }
 
-    int target_index = target_mgmt_associate_target_by_proximity(x, y);
+    const struct target* target = (const struct target*)data;
+
+    LOG_DBG("Target at (%d, %d).", target->x, target->y);
+
+    int target_index = target_mgmt_associate_target_by_proximity(target->x, target->y);
     if (target_index >= 0)
     {
         LOG_DBG("Associated target to target %d.", target_index);
-        int retval = target_pool_update_target(&target_registry, target_index, x, y);
+        int retval = target_pool_update_target(&target_registry, target_index, target->x, target->y);
         if (retval)
         {
             LOG_ERR("Target %d failed to update, error %d.", target_index, retval);
@@ -172,7 +179,7 @@ static void target_mgmt_radar_notification_callback(int16_t x, int16_t y, int16_
     else if (target_index == -ENOENT)
     {
         LOG_DBG("Adding new target to tracked targets.");
-        target_index = target_pool_add_target(&target_registry, x, y);
+        target_index = target_pool_add_target(&target_registry, target->x, target->y);
         if (target_index < 0)
         {
             LOG_ERR("Could not add new target, error %d.", target_index);

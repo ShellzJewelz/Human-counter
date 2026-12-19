@@ -49,13 +49,21 @@ int main(void)
 
     ret = radar_ctrl_init();
     if (ret < 0) {
+        LOG_ERR("Could not init radar ctrl. Error %d.", ret);
         return ret;
     }
 
     ret = target_mgmt_init();
     if (ret < 0) {
+        LOG_ERR("Could not init target mgmt. Error %d.", ret);
         return ret;
     }
+
+    ret = bluetooth_ctrl_init();
+    if (ret < 0) {
+        LOG_ERR("Could not init bluetooth ctrl. Error %d.", ret);
+        return ret;
+    }    
 
     return 0;
 }

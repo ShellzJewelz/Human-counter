@@ -7,8 +7,23 @@
 LOG_MODULE_REGISTER(bluetooth_ctrl, CONFIG_BLUETOOTH_CTRL_LOG_LEVEL);
 
 static bool bluetooth_is_turned_on = false;
+static void bluetooth_ctrl_setup_callback(int32_t event, const void* data, size_t data_size);
+static void button_callback(struct input_event* evt, void* user_data);
 
-static void button_callback(struct input_event *evt, void *user_data)
+int bluetooth_ctrl_init(void)
+{
+    return radar_ctrl_notification_subscribe(bluetooth_ctrl_setup_callback);
+}
+
+static void bluetooth_ctrl_setup_callback(int32_t event, const void* data, size_t data_size)
+{
+    if ((enum radar_event)event == RADER_EVENT_BLUETOOTH_SETUP)
+    {
+        LOG_INF("LD2450 bluetooth set up.");
+    }
+}
+
+static void button_callback(struct input_event* evt, void* user_data)
 {
     if (evt->code == INPUT_KEY_0) 
     {
@@ -16,12 +31,12 @@ static void button_callback(struct input_event *evt, void *user_data)
         {
             if (bluetooth_is_turned_on)
             {
-                LOG_INF("Turning off bluetooth.");
+                LOG_INF("Turning off bluetooth...");
                 radar_ctrl_turn_off_bluetooth();
             }
             else
             {
-                LOG_INF("Turning on bluetooth.");
+                LOG_INF("Turning on bluetooth...");
                 radar_ctrl_turn_on_bluetooth();
             }
 
