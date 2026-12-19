@@ -27,3 +27,6 @@ Avoid relying exclusively on proximity when matching targets between consecutive
 Investigate using consecutive reports to calculate target velocity.
 Implement position prediction based on estimated velocity.
 Use predicted positions to improve target association and tracking stability.
+5. Power Management – Improve Power on / off handling
+Currently when the radar is powered on or off a delay is used for waiting until it is ready.
+This is not a fool proof solution and can be improved with synchronization methods based on async behavior.
