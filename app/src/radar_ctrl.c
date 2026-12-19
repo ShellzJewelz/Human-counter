@@ -9,8 +9,8 @@
 #include "target_pool.h"
 #include "notification_mgmt.h"
 
-atomic_t bluetooth_is_supported;
 struct notification_mgmt notif_mgmt;
+atomic_t bluetooth_is_supported = ATOMIC_INIT(false);
 static const struct device* ld2450_dev = DEVICE_DT_GET(DT_NODELABEL(ld2450));
 
 static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_event* evt);
@@ -21,7 +21,6 @@ LOG_MODULE_REGISTER(radar_ctrl, CONFIG_RADAR_CTRL_LOG_LEVEL);
 
 int radar_ctrl_init(void)
 {
-    bluetooth_is_supported = ATOMIC_INIT(false);
     notification_mgmt_init(&notif_mgmt);
 
     if (device_is_ready(ld2450_dev))
