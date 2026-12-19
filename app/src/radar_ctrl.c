@@ -13,6 +13,7 @@ static const struct device* ld2450_dev = DEVICE_DT_GET(DT_NODELABEL(ld2450));
 
 static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_event* evt);
 static int16_t radar_ctrl_parse_coordinate(uint16_t raw_value);
+static int radar_ctrl_set_bluetooth(bool is_set);
 
 LOG_MODULE_REGISTER(radar_ctrl);
 
@@ -27,6 +28,8 @@ int radar_ctrl_init(void)
         ld2450_cmd_enable_config(ld2450_dev);
         ld2450_cmd_set_baudrate(ld2450_dev, LD2450_BAUDRATE_115200);
         ld2450_cmd_multi_target(ld2450_dev);
+        ld2450_cmd_get_firmware_version(ld2450_dev);
+        ld2450_cmd_set_bluetooth(ld2450_dev, false);
         ld2450_cmd_end_config(ld2450_dev);
     }
     else
@@ -108,6 +111,16 @@ static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_e
     }
 }
 
+int radar_ctrl_turn_on_bluetooth(void)
+{
+    return radar_ctrl_set_bluetooth(true);
+}
+
+int radar_ctrl_turn_off_bluetooth(void)
+{
+    return radar_ctrl_set_bluetooth(false);
+}
+
 static int16_t radar_ctrl_parse_coordinate(uint16_t raw_value) 
 {
     // Extract sign bit (Bit 15) and calculate coordinate
@@ -121,4 +134,30 @@ static int16_t radar_ctrl_parse_coordinate(uint16_t raw_value)
         // Negative coordinate: Value represents negative distance
         return -(int16_t)raw_value;
     }
+}
+
+static int radar_ctrl_set_bluetooth(bool is_set)
+{
+    if (atomic_get(&bluetooth_is_supported) == false)
+    {
+        return -ENOTSUP;
+    }
+
+    int retval;
+    
+    retval = ld2450_cmd_enable_config(ld2450_dev);
+    if (retval)
+    {
+        return retval;
+    }
+
+    ld2450_cmd_set_bluetooth(ld2450_dev, is_set);
+
+    retval = ld2450_cmd_end_config(ld2450_dev);
+    if (retval)
+    {
+        return retval;
+    }
+
+    return 0;
 }
