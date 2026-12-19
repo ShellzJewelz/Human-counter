@@ -49,12 +49,12 @@ int radar_ctrl_init(void)
 
 int radar_ctrl_notification_subscribe(radar_callback_t callback)
 {
-    return notification_mgmt_subscribe(&notif_mgmt, callback);
+    return notification_mgmt_subscribe(&notif_mgmt, (notification_mgmt_callback_t)callback);
 }
 
 int radar_ctrl_notification_unsubscribe(radar_callback_t callback)
 {
-    return notification_mgmt_unsubscribe(&notif_mgmt, callback); 
+    return notification_mgmt_unsubscribe(&notif_mgmt, (notification_mgmt_callback_t)callback); 
 }
 
 static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_event* evt)
