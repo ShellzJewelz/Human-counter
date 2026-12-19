@@ -4,6 +4,10 @@
     zephyr,user {
         presence-gpios = <&gpio0 6 GPIO_ACTIVE_HIGH>;
     };
+
+    buttons {
+        debounce-interval-ms = <30>;
+    };
 };
 
 &uart2 {
