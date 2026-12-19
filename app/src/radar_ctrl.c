@@ -1,9 +1,13 @@
 #include <zephyr/kernel.h>
 #include <zephyr/device.h>
+#include <zephyr/sys/atomic.h>
 #include <zephyr/logging/log.h>
 
 #include <ld2450.h>
 
+#include "radar_ctrl.h"
+
+atomic_t bluetooth_is_supported;
 static void (*radar_ctrl_report_callback)(int16_t, int16_t, int16_t) = NULL;
 static const struct device* ld2450_dev = DEVICE_DT_GET(DT_NODELABEL(ld2450));
 
@@ -14,6 +18,7 @@ LOG_MODULE_REGISTER(radar_ctrl);
 
 int radar_ctrl_init(void)
 {
+    bluetooth_is_supported = ATOMIC_INIT(false);
     radar_ctrl_report_callback = NULL;
 
     if (device_is_ready(ld2450_dev))
@@ -87,8 +92,18 @@ static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_e
 
         if (evt->data.ack.command == LD2450_CMD_GET_FIRMWARE_VERSION)
         {
-            LOG_DBG("Firmware version %u.%u.%u", 
-                evt->data.ack.firmware.firmware_type, evt->data.ack.firmware.major, evt->data.ack.firmware.minor);
+            // This is not a garanteed method to detect the ld2450
+            // But the current one I have has that firmware version
+            if (evt->data.ack.firmware.major == 0x0204 &&
+                evt->data.ack.firmware.minor == 0x23101915 && 
+                evt->data.ack.firmware.patch == 0x00)
+            {
+                atomic_set(&bluetooth_is_supported, true);
+            }
+            else
+            {
+                atomic_set(&bluetooth_is_supported, false);
+            }
         }
     }
 }
