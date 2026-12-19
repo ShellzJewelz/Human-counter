@@ -7,20 +7,11 @@
 LOG_MODULE_REGISTER(bluetooth_ctrl, CONFIG_BLUETOOTH_CTRL_LOG_LEVEL);
 
 static bool bluetooth_is_turned_on = false;
-static void bluetooth_ctrl_setup_callback(int32_t event, const void* data, size_t data_size);
 static void button_callback(struct input_event* evt, void* user_data);
 
 int bluetooth_ctrl_init(void)
 {
-    return radar_ctrl_notification_subscribe(bluetooth_ctrl_setup_callback);
-}
-
-static void bluetooth_ctrl_setup_callback(int32_t event, const void* data, size_t data_size)
-{
-    if ((enum radar_event)event == RADER_EVENT_BLUETOOTH_SETUP)
-    {
-        LOG_INF("LD2450 bluetooth set up.");
-    }
+    return 0;
 }
 
 static void button_callback(struct input_event* evt, void* user_data)
@@ -31,40 +22,30 @@ static void button_callback(struct input_event* evt, void* user_data)
     {
         if (evt->value == 0) 
         {
+            const char* operation_type = bluetooth_is_turned_on ? "off" : "on";
+
             if (bluetooth_is_turned_on)
             {
                 retval = radar_ctrl_turn_off_bluetooth();
-                if (retval == 0)
-                {
-                    LOG_INF("Turning off bluetooth...");
-                }
-                else if (retval == -ENOTSUP)
-                {
-                    LOG_INF("Bluetooth operations are not supported");
-                }
-                else
-                {
-                    LOG_ERR("Failed to turn off bluetooth. Error %d.", retval);
-                }
             }
             else
             {
                 retval = radar_ctrl_turn_on_bluetooth();
-                if (retval == 0)
-                {
-                    LOG_INF("Turning on bluetooth...");
-                }
-                else if (retval == -ENOTSUP)
-                {
-                    LOG_INF("Bluetooth operations are not supported.");
-                }
-                else
-                {
-                    LOG_ERR("Failed to turn on bluetooth. Error %d.", retval);
-                }
             }
 
-            bluetooth_is_turned_on = !bluetooth_is_turned_on;
+            if (retval == 0)
+            {
+                LOG_INF("Bluetooth turned %s.", operation_type);
+                bluetooth_is_turned_on = !bluetooth_is_turned_on;
+            }
+            else if (retval == -ENOTSUP)
+            {
+                LOG_INF("Bluetooth operations are not supported");
+            }
+            else
+            {
+                LOG_ERR("Failed to turn %s bluetooth. Error %d.", operation_type, retval);
+            }
         }
     }
 }

@@ -50,8 +50,12 @@ int target_mgmt_init(void)
     }
 
     retval = k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
+    if (retval < 0)
+    {
+        return retval;
+    }
 
-    return retval;
+    return 0;
 }
 
 static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y)

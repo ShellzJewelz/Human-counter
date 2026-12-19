@@ -2,11 +2,7 @@ Project TODO
 
 Tasks are ordered by priority (highest first).
 
-1. Radar Power Management
-Implement radar power control using a GPIO pin connected to the radar's power-enable switch.
-Implement power-on and power-off functionality in the radar module.
-Consider initialization and shutdown delays required by the radar.
-2. Presence Detection
+1. Presence Detection
 Implement a presence detection module.
 Initially use the LD2410 presence GPIO output.
 Keep the implementation hardware-independent so an actual PIR sensor can replace the LD2410 later.
@@ -14,18 +10,18 @@ Integrate presence detection with radar power management.
 When presence is detected, turn on radar power.
 When presence is no longer detected, power down the radar according to an appropriate timeout/logic.
 Consider configurable presence timeout and power-off delay.
-3. LD245x Configuration Reliability
+2. LD245x Configuration Reliability
 Improve the LD245x configuration procedure.
 Handle cases where entering configuration mode succeeds, but exiting configuration mode fails.
 Investigate whether the radar has an automatic configuration-mode timeout.
 If no automatic recovery mechanism exists, implement an exit-configuration retry mechanism.
 Ensure the radar cannot remain indefinitely in configuration mode due to a communication failure.
-4. LD2450 Low-Level Driver Error Handling
+3. LD2450 Low-Level Driver Error Handling
 Review error handling in the LD2450 low-level driver.
 Implement stricter validation of received frames.
 Review handling of communication errors, unexpected responses, and timeouts.
 Ensure errors are propagated correctly to higher-level modules.
-5. Target Management – Association Improvements
+4. Target Management – Association Improvements
 Improve target association logic.
 Avoid relying exclusively on proximity when matching targets between consecutive radar reports.
 Investigate using consecutive reports to calculate target velocity.
