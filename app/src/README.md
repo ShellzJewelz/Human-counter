@@ -1,10 +1,6 @@
 Order of TODOs is the priority 
 
 TODO:
-Need to implment a more reach event from radar with multiple subscrition support. 
-For example, bluetooth / enabled / disabled event, device reset event, device entered / exited config mode,
-single / multiple tracking mode enabled,
-
 Need to implement power control for radar with gpio pin that is used as an enable power switch to the radar.
 
 Need a presence detector implementation, initially can be implemented with ld2410. It has a presence gpio that 
