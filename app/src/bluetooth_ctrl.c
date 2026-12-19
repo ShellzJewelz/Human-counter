@@ -25,19 +25,43 @@ static void bluetooth_ctrl_setup_callback(int32_t event, const void* data, size_
 
 static void button_callback(struct input_event* evt, void* user_data)
 {
+    int retval;
+
     if (evt->code == INPUT_KEY_0) 
     {
         if (evt->value == 0) 
         {
             if (bluetooth_is_turned_on)
             {
-                LOG_INF("Turning off bluetooth...");
-                radar_ctrl_turn_off_bluetooth();
+                retval = radar_ctrl_turn_off_bluetooth();
+                if (retval == 0)
+                {
+                    LOG_INF("Turning off bluetooth...");
+                }
+                else if (retval == -ENOTSUP)
+                {
+                    LOG_INF("Bluetooth operations are not supported");
+                }
+                else
+                {
+                    LOG_ERR("Failed to turn off bluetooth. Error %d.", retval);
+                }
             }
             else
             {
-                LOG_INF("Turning on bluetooth...");
-                radar_ctrl_turn_on_bluetooth();
+                retval = radar_ctrl_turn_on_bluetooth();
+                if (retval == 0)
+                {
+                    LOG_INF("Turning on bluetooth...");
+                }
+                else if (retval == -ENOTSUP)
+                {
+                    LOG_INF("Bluetooth operations are not supported.");
+                }
+                else
+                {
+                    LOG_ERR("Failed to turn on bluetooth. Error %d.", retval);
+                }
             }
 
             bluetooth_is_turned_on = !bluetooth_is_turned_on;
