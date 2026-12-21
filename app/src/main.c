@@ -28,12 +28,15 @@ int main(void)
 {
     int ret;
 
+    LOG_INF("Starting application initialization.");
+
     if (!gpio_is_ready_dt(&presence_gpio)) {
         return -ENODEV;
     }
 
     ret = gpio_pin_configure_dt(&presence_gpio, GPIO_INPUT);
     if (ret < 0) {
+        LOG_ERR("Failed to configure presence GPIO: %d.", ret);
         return ret;
     }
 
@@ -41,31 +44,35 @@ int main(void)
 
     ret = gpio_add_callback(presence_gpio.port, &presence_callback);
     if (ret < 0) {
+        LOG_ERR("Failed to register presence GPIO callback: %d.", ret);
         return ret;
     }
 
     ret = gpio_pin_interrupt_configure_dt(&presence_gpio, GPIO_INT_EDGE_BOTH);
     if (ret < 0) {
+        LOG_ERR("Failed to configure presence GPIO interrupt: %d.", ret);
         return ret;
     }
 
     ret = radar_ctrl_init();
     if (ret < 0) {
-        LOG_ERR("Could not init radar ctrl. Error %d.", ret);
+        LOG_ERR("Application startup aborted: radar controller initialization failed (%d).", ret);
         return ret;
     }
 
     ret = target_mgmt_init();
     if (ret < 0) {
-        LOG_ERR("Could not init target mgmt. Error %d.", ret);
+        LOG_ERR("Application startup aborted: target management initialization failed (%d).", ret);
         return ret;
     }
 
     ret = bluetooth_ctrl_init();
     if (ret < 0) {
-        LOG_ERR("Could not init bluetooth ctrl. Error %d.", ret);
+        LOG_ERR("Application startup aborted: Bluetooth control initialization failed (%d).", ret);
         return ret;
-    }    
+    }
+
+    LOG_INF("Application initialization finished; presence monitoring is active.");
 
     return 0;
 }

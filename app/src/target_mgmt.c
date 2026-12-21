@@ -74,32 +74,41 @@ int target_mgmt_init(void)
 {
     total_counted_targets = ATOMIC_INIT(0);
 
+    LOG_INF("Starting target management initialization.");
+
     int retval;
     retval = target_pool_init(&target_registry);
     if (retval)
     {
+        LOG_ERR("Failed to initialize target pool: %d.", retval);
         return retval;
     }
 
     retval = radar_ctrl_notification_subscribe(target_mgmt_radar_notification_callback);
     if (retval)
     {
+        LOG_ERR("Failed to subscribe to radar target reports: %d.", retval);
         return retval;
     }
 
     retval = k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
     if (retval < 0)
     {
+        LOG_ERR("Failed to schedule target expiry checks: %d.", retval);
         return retval;
     }
 
+    LOG_INF("Target management initialized; stale targets are checked every %d second(s).",
+        TARGET_TIMEOUT_CHECK_SECONDS);
     return 0;
 }
 
 static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y)
 {
-    if (target_pool_lock(&target_registry) != 0)
+    int retval = target_pool_lock(&target_registry);
+    if (retval != 0)
     {
+        LOG_ERR("Failed to lock target pool while associating report: %d.", retval);
         return -EACCES;
     }
 
@@ -126,8 +135,10 @@ static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t t
         }
     }
 
-    if (target_pool_unlock(&target_registry) != 0)
+    retval = target_pool_unlock(&target_registry);
+    if (retval != 0)
     {
+        LOG_ERR("Failed to unlock target pool after association: %d.", retval);
         return -EACCES;
     }
 
@@ -158,8 +169,10 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
 {
     static size_t last_target_count = 0;
 
-    if (target_pool_lock(&target_registry) != 0)
+    int retval = target_pool_lock(&target_registry);
+    if (retval != 0)
     {
+        LOG_ERR("Failed to lock target pool during expiry check: %d.", retval);
         return;
     }
     
@@ -174,7 +187,15 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
         int64_t current_time = k_uptime_get();
         if (checked_target->last_seen + TARGET_TIMEOUT_EXPIRED_SECONDS * MSEC_PER_SEC <= current_time)
         {
-            target_pool_remove_target(&target_registry, i);
+            retval = target_pool_remove_target(&target_registry, i);
+            if (retval < 0)
+            {
+                LOG_ERR("Failed to remove expired target %d: %d.", i, retval);
+            }
+            else
+            {
+                LOG_DBG("Removed expired target %d.", i);
+            }
         }
     }
 
@@ -185,12 +206,18 @@ static void target_mgmt_target_timeout_handler(struct k_work *work)
 
     last_target_count = target_registry.target_count;
 
-    if (target_pool_unlock(&target_registry) != 0)
+    retval = target_pool_unlock(&target_registry);
+    if (retval != 0)
     {
+        LOG_ERR("Failed to unlock target pool after expiry check: %d.", retval);
         return;
     }
 
-    k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS)); 
+    retval = k_work_schedule(&target_timeout_work, K_SECONDS(TARGET_TIMEOUT_CHECK_SECONDS));
+    if (retval < 0)
+    {
+        LOG_ERR("Failed to reschedule target expiry check: %d.", retval);
+    }
 }
 
 static void target_mgmt_radar_notification_callback(int32_t event, const void* data, size_t data_size)
@@ -224,7 +251,14 @@ static void target_mgmt_radar_notification_callback(int32_t event, const void* d
         target_index = target_pool_add_target(&target_registry, target->x, target->y);
         if (target_index < 0)
         {
-            LOG_ERR("Could not add new target, error %d.", target_index);
+            if (target_index == -ENOMEM)
+            {
+                LOG_WRN("Target pool is full; report was not added.");
+            }
+            else
+            {
+                LOG_ERR("Could not add new target: %d.", target_index);
+            }
         }
         else
         {
@@ -238,8 +272,10 @@ static void target_mgmt_radar_notification_callback(int32_t event, const void* d
 
     if (target_index >= 0 && target_index < CONFIG_MAX_TARGET_POOL_SIZE)
     {
-        if (target_pool_lock(&target_registry) != 0)
+        int retval = target_pool_lock(&target_registry);
+        if (retval != 0)
         {
+            LOG_ERR("Failed to lock target pool to update count state: %d.", retval);
             return;
         }
 
@@ -251,12 +287,14 @@ static void target_mgmt_radar_notification_callback(int32_t event, const void* d
             {
                 checked_target->counted = true;
                 atomic_inc(&total_counted_targets);
-                LOG_INF("Total Counted Tragets: %u", (size_t)atomic_get(&total_counted_targets));
+                LOG_INF("Total counted targets: %u.", (size_t)atomic_get(&total_counted_targets));
             }
         }
 
-        if (target_pool_unlock(&target_registry) != 0)
+        retval = target_pool_unlock(&target_registry);
+        if (retval != 0)
         {
+            LOG_ERR("Failed to unlock target pool after count update: %d.", retval);
             return;
         }
     }

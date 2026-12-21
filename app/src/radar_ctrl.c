@@ -126,32 +126,39 @@ int radar_ctrl_init(void)
 {
     int retval;
 
+    LOG_INF("Starting radar controller initialization.");
+
     retval = notification_mgmt_init(&notif_mgmt);
     if (retval)
     {
+        LOG_ERR("Failed to initialize notification manager: %d.", retval);
         return retval;
     }
     
     retval = gpio_pin_configure_dt(&ld2450_power_gpio, GPIO_OUTPUT);
     if (retval)
     {
+        LOG_ERR("Failed to configure radar power GPIO: %d.", retval);
         return retval;
     }
 
     retval = radar_ctrl_power_on();
     if (retval)
     {
+        LOG_ERR("Failed to power on radar: %d.", retval);
         return retval;
     }
 
     if (!device_is_ready(ld2450_dev))
     {
+        LOG_ERR("LD2450 device is not ready.");
         return -EAGAIN;
     }
 
     retval = ld2450_event_callback_set(ld2450_dev, radar_ctrl_ld2450_callback);
     if (retval < 0) 
     {
+        LOG_ERR("Failed to register LD2450 event callback: %d.", retval);
         return retval;
     }        
 
@@ -204,6 +211,7 @@ int radar_ctrl_init(void)
 
     k_sem_give(&radar_ctrl_initialised);
 
+    LOG_INF("Radar controller initialization finished.");
     return 0;
 }
 
@@ -212,6 +220,7 @@ int radar_ctrl_power_on(void)
     int retval = gpio_pin_set_dt(&ld2450_power_gpio, 1);
     if (retval < 0)
     {
+        LOG_ERR("Failed to set radar power GPIO high: %d.", retval);
         return retval;
     }
 
@@ -224,6 +233,7 @@ int radar_ctrl_power_off(void)
     int retval = gpio_pin_set_dt(&ld2450_power_gpio, 0);
     if (retval < 0)
     {
+        LOG_ERR("Failed to set radar power GPIO low: %d.", retval);
         return retval;
     }
 
@@ -235,20 +245,34 @@ int radar_ctrl_notification_subscribe(radar_callback_t callback)
 {
     if (k_sem_count_get(&radar_ctrl_initialised) == 0)
     {
+        LOG_ERR("Cannot subscribe to radar notifications before initialization.");
         return -EAGAIN;
     }
 
-    return notification_mgmt_subscribe(&notif_mgmt, (notification_mgmt_callback_t)callback);
+    int retval = notification_mgmt_subscribe(&notif_mgmt, (notification_mgmt_callback_t)callback);
+    if (retval < 0)
+    {
+        LOG_ERR("Failed to subscribe to radar notifications: %d.", retval);
+    }
+
+    return retval;
 }
 
 int radar_ctrl_notification_unsubscribe(radar_callback_t callback)
 {
     if (k_sem_count_get(&radar_ctrl_initialised) == 0)
     {
+        LOG_ERR("Cannot unsubscribe from radar notifications before initialization.");
         return -EAGAIN;
     }
 
-    return notification_mgmt_unsubscribe(&notif_mgmt, (notification_mgmt_callback_t)callback); 
+    int retval = notification_mgmt_unsubscribe(&notif_mgmt, (notification_mgmt_callback_t)callback);
+    if (retval < 0)
+    {
+        LOG_ERR("Failed to unsubscribe from radar notifications: %d.", retval);
+    }
+
+    return retval;
 }
 
 int radar_ctrl_turn_on_bluetooth(void)
@@ -317,6 +341,9 @@ static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_e
                 atomic_set(&radar_ctrl_profile.supports_bluetooth, full_command_support);
                 atomic_set(&radar_ctrl_profile.restart_sends_ack, full_command_support);
 
+                LOG_INF("Radar profile detected: zones and bluetooth commands %s; restart acknowledgements %s.",
+                    full_command_support ? "supported" : "unsupported",
+                    full_command_support ? "enabled" : "disabled");
             }
 
             break;
@@ -410,6 +437,7 @@ static int radar_ctrl_exec_cmd(uint16_t cmd, const void *arg)
 
     if (retval < 0) 
     {
+        LOG_ERR("Failed to submit LD2450 command 0x%04x: %d.", cmd, retval);
         return retval;
     }
 
@@ -418,7 +446,13 @@ static int radar_ctrl_exec_cmd(uint16_t cmd, const void *arg)
         return 0;
     }
 
-    return radar_ctrl_wait_for_ack();
+    retval = radar_ctrl_wait_for_ack();
+    if (retval < 0)
+    {
+        LOG_ERR("LD2450 command 0x%04x failed while waiting for acknowledgement: %d.", cmd, retval);
+    }
+
+    return retval;
 }
 
 static int radar_ctrl_set_bluetooth(bool is_set)

@@ -21,6 +21,7 @@ static void button_callback(struct input_event* evt, void* user_data);
 
 int bluetooth_ctrl_init(void)
 {
+    LOG_INF("Bluetooth button control initialized.");
     return 0;
 }
 
