@@ -35,13 +35,26 @@ static struct radar_ctrl_command_sync radar_ctrl_cmd_sync =
 
 static K_SEM_DEFINE(radar_ctrl_initialised, 0, 1);
 
-atomic_t radar_ctrl_bluetooth_is_supported = ATOMIC_INIT(false);
+struct radar_profile
+{
+    atomic_t supports_zones;
+    atomic_t supports_bluetooth;
+    atomic_t restart_sends_ack; 
+};
+
+static struct radar_profile radar_ctrl_profile = 
+{
+    .supports_zones = ATOMIC_INIT(false),
+    .supports_bluetooth = ATOMIC_INIT(false),
+    .restart_sends_ack = ATOMIC_INIT(false)
+};
 
 struct notification_mgmt notif_mgmt;
 
 static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_event* evt);
 static void radar_ctrl_prepare_command(int command);
 static int radar_ctrl_wait_for_ack(void);
+static int radar_ctrl_exec_cmd(uint16_t cmd, const void *arg);
 static int radar_ctrl_set_bluetooth(bool is_set);
 static int16_t radar_ctrl_parse_coordinate(uint16_t raw_value);
 
@@ -78,82 +91,51 @@ int radar_ctrl_init(void)
         return retval;
     }        
 
-    radar_ctrl_prepare_command(LD2450_CMD_ENABLE_CONFIG);
-    retval = ld2450_cmd_enable_config(ld2450_dev);
+    retval = radar_ctrl_exec_cmd(LD2450_CMD_ENABLE_CONFIG, NULL);
     if (retval < 0) 
     {
         return retval;
     }
 
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
-    {
-        return retval;
-    }
-
-    radar_ctrl_prepare_command(LD2450_CMD_SET_BAUDRATE);
-    retval = ld2450_cmd_set_baudrate(ld2450_dev, LD2450_BAUDRATE_115200);
+    retval = radar_ctrl_exec_cmd(LD2450_CMD_SET_BAUDRATE, (void*)LD2450_BAUDRATE_115200);
     if (retval < 0) 
     {
         return retval;
     }
-    
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
-    {
-        return retval;
-    }
 
-    radar_ctrl_prepare_command(LD2450_CMD_MULTI_TARGET);
-    retval = ld2450_cmd_multi_target(ld2450_dev);
+    retval = radar_ctrl_exec_cmd(LD2450_CMD_MULTI_TARGET, NULL);
     if (retval < 0) 
     {
         return retval;
     }
-    
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
-    {
-        return retval;
-    }
 
-    radar_ctrl_prepare_command(LD2450_CMD_GET_FIRMWARE_VERSION);
-    retval = ld2450_cmd_get_firmware_version(ld2450_dev);
+    retval = radar_ctrl_exec_cmd(LD2450_CMD_GET_FIRMWARE_VERSION, NULL);
     if (retval < 0) 
     {
         return retval;
     }
-    
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
-    {
-        return retval;
-    }
 
-    radar_ctrl_prepare_command(LD2450_CMD_BLUETOOTH_SETUP);
-    retval = ld2450_cmd_set_bluetooth(ld2450_dev, false);
-    if (retval < 0) 
+    if (atomic_get(&radar_ctrl_profile.supports_bluetooth) == true)
     {
-        return retval;
+        retval = radar_ctrl_exec_cmd(LD2450_CMD_BLUETOOTH_SETUP, NULL);
+        if (retval < 0) 
+        {
+            return retval;
+        }
+        
+        retval = radar_ctrl_exec_cmd(LD2450_CMD_RESTART_MODULE, NULL);
+        if (retval < 0)
+        {
+            return retval;
+        }
     }
-    
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
+    else
     {
-        return retval;
-    }
-
-    radar_ctrl_prepare_command(LD2450_CMD_RESTART_MODULE);
-    retval = ld2450_cmd_restart(ld2450_dev);
-    if (retval < 0) 
-    {
-        return retval;
-    }
-    
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
-    {
-        return retval;
+        retval = radar_ctrl_exec_cmd(LD2450_CMD_END_CONFIG, NULL);
+        if (retval < 0)
+        {
+            return retval;
+        }
     }
 
     k_sem_give(&radar_ctrl_initialised);
@@ -256,16 +238,21 @@ static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_e
                 k_sem_give(&radar_ctrl_cmd_sync.sem);
             }
 
-            // Check for bluetooth support
             if (evt->data.ack.result == LD2450_ACK_SUCCESS &&
                 evt->data.ack.command == LD2450_CMD_GET_FIRMWARE_VERSION)
             {
-                bool supported =
-                    evt->data.ack.firmware.major == 0x0204 &&
-                    evt->data.ack.firmware.minor == 0x23101915 &&
-                    evt->data.ack.firmware.patch == 0x00;
+                // Check for latest LD2450 firmware
+                bool full_command_support =
+                evt->data.ack.firmware.major == 0x0204 &&
+                evt->data.ack.firmware.minor == 0x23101915 &&
+                evt->data.ack.firmware.patch == 0x00;
+                
+                // LD2453 does not support zones or bluetooth command
+                // It alos has been observed to not send restart command acks, but it does accept them
+                atomic_set(&radar_ctrl_profile.supports_zones, full_command_support);
+                atomic_set(&radar_ctrl_profile.supports_bluetooth, full_command_support);
+                atomic_set(&radar_ctrl_profile.restart_sends_ack, full_command_support);
 
-                atomic_set(&radar_ctrl_bluetooth_is_supported, supported);
             }
 
             break;
@@ -305,6 +292,71 @@ static int radar_ctrl_wait_for_ack(void)
     return 0;
 }
 
+static int radar_ctrl_exec_cmd(uint16_t cmd, const void *arg)
+{
+    int retval;
+    bool expects_ack = true;
+
+    radar_ctrl_prepare_command(cmd);
+
+    switch (cmd) {
+    case LD2450_CMD_ENABLE_CONFIG:
+        retval = ld2450_cmd_enable_config(ld2450_dev);
+        break;
+    case LD2450_CMD_END_CONFIG:
+        retval = ld2450_cmd_end_config(ld2450_dev);
+        break;
+    case LD2450_CMD_SINGLE_TARGET:
+        retval = ld2450_cmd_single_target(ld2450_dev);
+        break;
+    case LD2450_CMD_MULTI_TARGET:
+        retval = ld2450_cmd_multi_target(ld2450_dev);
+        break;
+    case LD2450_CMD_GET_TRACKING_MODE:
+        retval = ld2450_cmd_get_tracking_mode(ld2450_dev);
+        break;
+    case LD2450_CMD_GET_FIRMWARE_VERSION:
+        retval = ld2450_cmd_get_firmware_version(ld2450_dev);
+        break;
+    case LD2450_CMD_SET_BAUDRATE: 
+        retval = ld2450_cmd_set_baudrate(ld2450_dev, (const enum ld2450_baudrate_index)arg);
+        break;
+    case LD2450_CMD_FACTORY_RESET:
+        retval = ld2450_cmd_factory_reset(ld2450_dev);
+        break;
+    case LD2450_CMD_RESTART_MODULE:
+        retval = ld2450_cmd_restart(ld2450_dev);
+        expects_ack = atomic_get(&radar_ctrl_profile.restart_sends_ack);
+        break;
+    case LD2450_CMD_BLUETOOTH_SETUP: 
+        retval = ld2450_cmd_set_bluetooth(ld2450_dev, (const bool)arg);
+        break;
+    case LD2450_CMD_GET_MAC_ADDRESS:
+        retval = ld2450_cmd_get_mac_addr(ld2450_dev);
+        break;
+    case LD2450_CMD_GET_ZONE_CONFIG:
+        retval = ld2450_cmd_get_zone_config(ld2450_dev);
+        break;
+    case LD2450_CMD_SET_ZONE_CONFIG:
+        retval = ld2450_cmd_set_zone_config(ld2450_dev, (const struct ld2450_zone_config*)arg);
+        break;
+    default:
+        return -EINVAL;
+    }
+
+    if (retval < 0) 
+    {
+        return retval;
+    }
+
+    if (!expects_ack) 
+    {
+        return 0;
+    }
+
+    return radar_ctrl_wait_for_ack();
+}
+
 static int radar_ctrl_set_bluetooth(bool is_set)
 {
     if (k_sem_count_get(&radar_ctrl_initialised) == 0)
@@ -312,47 +364,26 @@ static int radar_ctrl_set_bluetooth(bool is_set)
         return -EAGAIN;
     }
 
-    if (atomic_get(&radar_ctrl_bluetooth_is_supported) == false)
+    if (atomic_get(&radar_ctrl_profile.supports_bluetooth) == true)
     {
         return -ENOTSUP;
     }
 
     int retval;
     
-    radar_ctrl_prepare_command(LD2450_CMD_ENABLE_CONFIG);
-    retval = ld2450_cmd_enable_config(ld2450_dev);
+    retval = radar_ctrl_exec_cmd(LD2450_CMD_ENABLE_CONFIG, NULL);
     if (retval < 0) 
     {
         return retval;
     }
 
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
-    {
-        return retval;
-    }
-
-    radar_ctrl_prepare_command(LD2450_CMD_BLUETOOTH_SETUP);
-    retval = ld2450_cmd_set_bluetooth(ld2450_dev, is_set);
+    retval = radar_ctrl_exec_cmd(LD2450_CMD_BLUETOOTH_SETUP, (void*)is_set);
     if (retval < 0) 
     {
         return retval;
     }
-    
-    retval = radar_ctrl_wait_for_ack();
-    if (retval < 0)
-    {
-        return retval;
-    }
 
-    radar_ctrl_prepare_command(LD2450_CMD_RESTART_MODULE);
-    retval = ld2450_cmd_restart(ld2450_dev);
-    if (retval < 0) 
-    {
-        return retval;
-    }
-    
-    retval = radar_ctrl_wait_for_ack();
+    retval = radar_ctrl_exec_cmd(LD2450_CMD_RESTART_MODULE, NULL);
     if (retval < 0)
     {
         return retval;
