@@ -7,6 +7,16 @@
 LOG_MODULE_REGISTER(bluetooth_ctrl, CONFIG_BLUETOOTH_CTRL_LOG_LEVEL);
 
 static bool bluetooth_is_turned_on = false;
+
+/**
+ * @brief Handle input events for the Bluetooth toggle button.
+ *
+ * Toggles radar Bluetooth when the configured key is released and logs the
+ * result.
+ *
+ * @param evt Input event to process.
+ * @param user_data Callback context (unused).
+ */
 static void button_callback(struct input_event* evt, void* user_data);
 
 int bluetooth_ctrl_init(void)

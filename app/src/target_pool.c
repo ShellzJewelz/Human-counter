@@ -4,8 +4,35 @@
 
 LOG_MODULE_REGISTER(target_pool, CONFIG_TARGET_POOL_LOG_LEVEL);
 
+/**
+ * @brief Allocate an unused target-pool slot.
+ *
+ * @param targets Target pool instance.
+ *
+ * @return Allocated slot index.
+ * @return -ENOMEM if no slot is available.
+ * @return -EINVAL if targets is NULL.
+ * @return -EACCES if the pool cannot be locked or unlocked.
+ */
 static int target_pool_alloc(struct target_pool* targets);
+
+/**
+ * @brief Update the target count when a valid slot is removed.
+ *
+ * @param target_registry Target pool instance.
+ * @param target_index Index of the slot to free.
+ *
+ * @return 0 on success.
+ * @return -EINVAL if the pool is NULL or the slot is not in use.
+ * @return -EACCES if the pool cannot be locked or unlocked.
+ */
 static int target_pool_free(struct target_pool* target_registry, int target_index);
+
+/**
+ * @brief Get the current system uptime for target timestamps.
+ *
+ * @return Uptime in milliseconds.
+ */
 static inline int64_t target_pool_get_current_time(void);
 
 int target_pool_init(struct target_pool* target_registry)

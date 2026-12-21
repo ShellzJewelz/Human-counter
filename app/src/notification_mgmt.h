@@ -9,6 +9,16 @@
 #define NOTIFICATION_MGMT_QUEUE_SIZE      8
 #define NOTIFICATION_MGMT_MAX_DATA_SIZE   32
 
+/**
+ * @brief Notification subscriber callback.
+ *
+ * The callback runs in workqueue context. The payload is valid only for the
+ * duration of the callback.
+ *
+ * @param event Notification event identifier.
+ * @param data Notification payload.
+ * @param data_size Payload size in bytes.
+ */
 typedef void (*notification_mgmt_callback_t)(uint32_t event, const void* data, size_t data_size);
 
 struct notification_mgmt_message 

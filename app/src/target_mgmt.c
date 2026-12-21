@@ -10,14 +10,52 @@ LOG_MODULE_REGISTER(target_mgmt, CONFIG_TARGET_MGMT_LOG_LEVEL);
 static atomic_t total_counted_targets;
 static struct target_pool target_registry;
 
+/**
+ * @brief Find the tracked target nearest to the supplied coordinates.
+ *
+ * Only targets within the configured association radius are considered.
+ *
+ * @param target_x Target x coordinate in millimeters.
+ * @param target_y Target y coordinate in millimeters.
+ *
+ * @return Matching target-pool index, or -ENOENT if none is close enough.
+ * @return -EACCES if the target pool cannot be locked or unlocked.
+ */
 static int target_mgmt_associate_target_by_proximity(int16_t target_x, int16_t target_y);
+
+/**
+ * @brief Check whether a valid target is inside the configured counting area.
+ *
+ * @param target Target to check.
+ *
+ * @return true if the target is valid and within the counting area.
+ * @return false if target is NULL, invalid, or outside the area.
+ */
 static bool target_mgmt_is_within_count_area(const struct target *target);
 
 #define TARGET_TIMEOUT_CHECK_SECONDS    (1)
 #define TARGET_TIMEOUT_EXPIRED_SECONDS  (5)
+
+/**
+ * @brief Remove targets that have not been seen within the expiry interval.
+ *
+ * Reschedules the timeout work after successfully processing the target pool.
+ *
+ * @param work Delayed work item that invoked the handler.
+ */
 static void target_mgmt_target_timeout_handler(struct k_work *work);
 K_WORK_DELAYABLE_DEFINE(target_timeout_work, target_mgmt_target_timeout_handler);
 
+/**
+ * @brief Process radar notifications for target reports.
+ *
+ * Associates each report with an existing tracked target or adds a new one,
+ * then counts previously uncounted targets inside the counting area.
+ *
+ * @param event Radar event identifier.
+ * @param data Target report payload for RADAR_EVENT_TARGET_REPORT.
+ * @param data_size Payload size in bytes.
+ */
 static void target_mgmt_radar_notification_callback(int32_t event, const void* data, size_t data_size);
 
 #define START_COUNT_AREA_X              (0)

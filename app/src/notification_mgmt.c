@@ -3,6 +3,14 @@
 #include <errno.h>
 #include <string.h>
 
+/**
+ * @brief Drain queued notifications and dispatch them to subscribers.
+ *
+ * Takes a snapshot of the subscriber list for each message before invoking
+ * callbacks.
+ *
+ * @param work Notification manager work item.
+ */
 static void notification_mgmt_work_handler(struct k_work* work);
 
 int notification_mgmt_init(struct notification_mgmt* mgmt)

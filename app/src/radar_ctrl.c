@@ -51,11 +51,75 @@ static struct radar_profile radar_ctrl_profile =
 
 struct notification_mgmt notif_mgmt;
 
+/**
+ * @brief Handle events received from the LD2450 driver.
+ *
+ * Publishes valid target reports and signals completion of the expected
+ * command. Successful firmware-version acknowledgements also update the
+ * radar capability profile.
+ *
+ * @param dev LD2450 device that produced the event.
+ * @param evt Event received from the device.
+ */
 static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_event* evt);
+
+/**
+ * @brief Prepare synchronization state for a command.
+ *
+ * Resets the acknowledgement semaphore and records the command whose
+ * acknowledgement should release it.
+ *
+ * @param command LD2450 command identifier to await.
+ */
 static void radar_ctrl_prepare_command(int command);
+
+/**
+ * @brief Wait for the prepared command's acknowledgement.
+ *
+ * @return 0 if the command succeeded.
+ * @return -ETIMEDOUT if no matching acknowledgement arrives within two seconds.
+ * @return -EIO if the acknowledgement reports command failure.
+ */
 static int radar_ctrl_wait_for_ack(void);
+
+/**
+ * @brief Send an LD2450 command and, when applicable, wait for its
+ * acknowledgement.
+ *
+ * Restart commands wait for an acknowledgement only when the detected radar
+ * profile indicates that one is sent.
+ *
+ * @param cmd LD2450 command identifier.
+ * @param arg Command-specific argument; interpretation depends on @p cmd.
+ *
+ * @return 0 if the command succeeds.
+ * @return -EINVAL if @p cmd is not handled.
+ * @return -ETIMEDOUT or -EIO if acknowledgement wait fails.
+ * @return A negative error propagated from the LD2450 driver.
+ */
 static int radar_ctrl_exec_cmd(uint16_t cmd, const void *arg);
+
+/**
+ * @brief Configure and restart the radar to change Bluetooth state.
+ *
+ * Requires successful radar initialization.
+ *
+ * @param is_set true to enable Bluetooth, false to disable it.
+ *
+ * @return 0 if the configuration and restart commands succeed.
+ * @return -EAGAIN if the radar has not been initialized.
+ * @return -ENOTSUP if the Bluetooth capability flag is set.
+ * @return A negative error propagated from command execution.
+ */
 static int radar_ctrl_set_bluetooth(bool is_set);
+
+/**
+ * @brief Convert an LD2450 encoded coordinate to a signed millimeter value.
+ *
+ * @param raw_value Raw 16-bit coordinate from the target report.
+ *
+ * @return Signed coordinate in millimeters.
+ */
 static int16_t radar_ctrl_parse_coordinate(uint16_t raw_value);
 
 int radar_ctrl_init(void)
