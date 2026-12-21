@@ -32,7 +32,7 @@ typedef void (*radar_callback_t)(int32_t event, const void* data, size_t data_si
  * to notifications or changing Bluetooth state.
  *
  * @return 0 on success.
- * @return -EAGAIN if the radar device is not ready.
+ * @return -ENODEV if the radar device is not ready.
  * @return -ENOMSG if the radar commands transmission fails.
  * @return -ETIMEDOUT if the radar does not acknowledge an initialization command.
  * @return -EIO if the radar rejects a command.

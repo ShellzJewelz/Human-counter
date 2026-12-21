@@ -152,7 +152,7 @@ int radar_ctrl_init(void)
     if (!device_is_ready(ld2450_dev))
     {
         LOG_ERR("LD2450 device is not ready.");
-        return -EAGAIN;
+        return -ENODEV;
     }
 
     retval = ld2450_event_callback_set(ld2450_dev, radar_ctrl_ld2450_callback);
@@ -341,9 +341,9 @@ static void radar_ctrl_ld2450_callback(const struct device* dev, struct ld2450_e
                 atomic_set(&radar_ctrl_profile.supports_bluetooth, full_command_support);
                 atomic_set(&radar_ctrl_profile.restart_sends_ack, full_command_support);
 
-                LOG_INF("Radar profile detected: zones and bluetooth commands %s; restart acknowledgements %s.",
+                LOG_INF("Radar profile detected: bluetooth and zone commands %s; restart command is %s.",
                     full_command_support ? "supported" : "unsupported",
-                    full_command_support ? "enabled" : "disabled");
+                    full_command_support ? "acknowledged" : "not acknowledged");
             }
 
             break;
