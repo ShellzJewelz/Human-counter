@@ -6,6 +6,7 @@
 #include "radar_ctrl.h"
 #include "target_mgmt.h"
 #include "bluetooth_ctrl.h"
+#include "modem_mngr.h"
 
 #if IS_ENABLED(CONFIG_DK_LIBRARY)
 #include <dk_buttons_and_leds.h>
@@ -69,6 +70,18 @@ int main(void)
     ret = bluetooth_ctrl_init();
     if (ret < 0) {
         LOG_ERR("Application startup aborted: Bluetooth control initialization failed (%d).", ret);
+        return ret;
+    }
+
+    ret = modem_mngr_init();
+    if (ret < 0) {
+        LOG_ERR("Application startup aborted: modem manager initialization failed (%d).", ret);
+        return ret;
+    }
+
+    ret = modem_mngr_connect();
+    if (ret < 0) {
+        LOG_ERR("Application startup aborted: modem connection failed (%d).", ret);
         return ret;
     }
 

@@ -16,4 +16,8 @@ module = BLUETOOTH_CTRL
 module-str = bluetooth_ctrl
 source "${ZEPHYR_BASE}/subsys/logging/Kconfig.template.log_config"
 
+module = MODEM_MNGR
+module-str = modem_mngr
+source "${ZEPHYR_BASE}/subsys/logging/Kconfig.template.log_config"
+
 endmenu
