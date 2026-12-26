@@ -127,12 +127,15 @@ int modem_mngr_connect(void)
         return -EAGAIN;
     }
 
-    LOG_INF("Connecting to LTE network.");
-    int retval = lte_lc_connect_async(NULL);
-    if (retval == 0)
+    LOG_INF("Settings modem to normal mode.");
+    int retval = lte_lc_normal();
+    if (retval)
     {
-        atomic_set(&modem_state, MODEM_MNGR_NORMAL);
+        LOG_ERR("Failed to set modem mode: %d", retval);
+        return retval;
     }
+
+    atomic_set(&modem_state, MODEM_MNGR_NORMAL);
 
     k_work_reschedule(&connection_timeout_dwork, K_SECONDS(LTE_INIT_REGISTRATION_TIMEOUT_SECONDS));
 

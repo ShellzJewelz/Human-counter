@@ -7,6 +7,7 @@
 #include "target_mgmt.h"
 #include "bluetooth_ctrl.h"
 #include "modem_mngr.h"
+#include "lwm2m_client.h"
 
 #if IS_ENABLED(CONFIG_DK_LIBRARY)
 #include <dk_buttons_and_leds.h>
@@ -85,7 +86,13 @@ int main(void)
         return ret;
     }
 
-    LOG_INF("Application initialization finished; presence monitoring is active.");
+    ret = lwm2m_client_init();
+    if (ret < 0) {
+        LOG_ERR("Application startup aborted: lwm2m client initialization failed (%d).", ret);
+        return ret;
+    }    
+
+    LOG_INF("Application initialization finished.");
 
     return 0;
 }
