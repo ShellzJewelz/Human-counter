@@ -35,6 +35,20 @@ static atomic_t is_modem_registered = ATOMIC_INIT(false);
 static struct k_sem registration_update_sem;
 static enum lte_lc_nw_reg_status last_reg_status;
 
+static const char* const pdn_events[] = 
+{
+    [LTE_LC_EVT_PDN_ACTIVATED] = "activated",
+    [LTE_LC_EVT_PDN_DEACTIVATED] = "deactivated",
+    [LTE_LC_EVT_PDN_IPV6_UP] = "IPv6 up",
+    [LTE_LC_EVT_PDN_IPV6_DOWN] = "IPv6 down",
+    [LTE_LC_EVT_PDN_SUSPENDED] = "suspended",
+    [LTE_LC_EVT_PDN_RESUMED] = "resumed",
+    [LTE_LC_EVT_PDN_NETWORK_DETACH] = "network detach",
+    [LTE_LC_EVT_PDN_APN_RATE_CONTROL_ON] = "APN rate control on",
+    [LTE_LC_EVT_PDN_APN_RATE_CONTROL_OFF] = "APN rate control off",
+    [LTE_LC_EVT_PDN_CTX_DESTROYED] = "context destroyed"
+};
+
 enum modem_mngr_state
 {
     MODEM_MNGR_NOT_SET,
@@ -50,6 +64,7 @@ static struct k_work_delayable connection_timeout_dwork;
 static struct k_work_delayable retry_connection_dwork;
 
 static int modem_mngr_configure(void);
+static int modem_mngr_configure_pdn(void);
 static void modem_mngr_thread_func(void* param1, void* param2, void* param3);
 static void modem_mngr_lte_handler(const struct lte_lc_evt* const evt);
 static int modem_mngr_offline(void);
@@ -200,6 +215,30 @@ static int modem_mngr_configure(void)
         LOG_ERR("Proprietary PSM request failed: %d", retval);
         return retval;
     }
+
+    LOG_INF("Configuring PDN context.");
+    retval = modem_mngr_configure_pdn();
+    if (retval)
+    { 
+        return retval;
+    }
+
+    return 0;
+}
+
+static int modem_mngr_configure_pdn(void)
+{
+    int retval;
+
+    /* Configure default PDP context for IPv4 only */
+    retval = lte_lc_pdn_ctx_configure(0, NULL, LTE_LC_PDN_FAM_IPV4, NULL);
+    if (retval) 
+    {
+        LOG_ERR("PDN configuration failed: %d", retval);
+        return retval;
+    }
+
+    LOG_INF("Default PDP context configured.");
 
     return 0;
 }
@@ -362,6 +401,11 @@ static void modem_mngr_lte_handler(const struct lte_lc_evt* const evt)
             LOG_INF("RAI configuration update: Cell ID: %d, MCC: %d, MNC: %d, AS-RAI: %d, CP-RAI: %d",
                 evt->rai_cfg.cell_id, evt->rai_cfg.mcc, evt->rai_cfg.mnc, evt->rai_cfg.as_rai, evt->rai_cfg.cp_rai);
             break;
+        }
+        case LTE_LC_EVT_PDN:
+        {
+            LOG_INF("PDN event: PDP context %d %s", evt->pdn.cid, pdn_events[evt->pdn.type]);
+            break;            
         }
         default:
             break;
