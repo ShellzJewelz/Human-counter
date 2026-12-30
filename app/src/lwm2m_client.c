@@ -23,12 +23,11 @@ LOG_MODULE_REGISTER(LOG_MODULE_NAME, 4);
 #define WAIT_TIME	K_SECONDS(10)
 #define CONNECT_TIME	K_SECONDS(10)
 
-#define CLIENT_MANUFACTURER	"Zephyr"
-#define CLIENT_MODEL_NUMBER	"OMA-LWM2M Sample Client"
+#define CLIENT_MANUFACTURER		"Zephyr"
+#define CLIENT_MODEL_NUMBER		"OMA-LWM2M Sample Client"
 #define CLIENT_SERIAL_NUMBER	"345000123"
-#define CLIENT_FIRMWARE_VER	"1.0"
-#define CLIENT_HW_VER		"1.0.1"
-#define TEMP_SENSOR_UNITS       "Celsius"
+#define CLIENT_FIRMWARE_VER		"1.0"
+#define CLIENT_HW_VER			"1.0.1"
 
 /* Macros used to subscribe to specific Zephyr NET management events. */
 #if defined(CONFIG_NET_SAMPLE_LWM2M_WAIT_DNS)
@@ -48,14 +47,6 @@ static uint8_t bat_level = 95;
 static uint8_t bat_status = LWM2M_DEVICE_BATTERY_STATUS_CHARGING;
 static int mem_free = 15;
 static int mem_total = 25;
-#if defined(CONFIG_LWM2M_EXTRA_MODULES)
-static double min_range = 0.0;
-static double max_range = 100;
-#endif
-#if defined(CONFIG_LWM2M_IPSO_HUMIDITY_SENSOR)
-static double humidity_min_range = 0.0;
-static double humidity_max_range = 100.0;
-#endif
 
 static struct lwm2m_ctx client_ctx;
 
@@ -103,16 +94,6 @@ static int device_factory_default_cb(uint16_t obj_inst_id,
 
 static int lwm2m_setup(void)
 {
-	#if defined(CONFIG_LWM2M_EXTRA_MODULES)
-	struct lwm2m_res_item temp_sensor_items[] = {
-		{&LWM2M_OBJ(IPSO_OBJECT_TEMP_SENSOR_ID, 0, MIN_RANGE_VALUE_RID), &min_range,
-		 sizeof(min_range)},
-		{&LWM2M_OBJ(IPSO_OBJECT_TEMP_SENSOR_ID, 0, MAX_RANGE_VALUE_RID), &max_range,
-		 sizeof(max_range)},
-		{&LWM2M_OBJ(IPSO_OBJECT_TEMP_SENSOR_ID, 0, SENSOR_UNITS_RID), TEMP_SENSOR_UNITS,
-		 sizeof(TEMP_SENSOR_UNITS)}
-	};
-	#endif
 	int err = 0;
 
 	/* setup SECURITY object */
@@ -191,50 +172,6 @@ static int lwm2m_setup(void)
 	if (IS_ENABLED(CONFIG_LWM2M_FIRMWARE_UPDATE_OBJ_SUPPORT)) {
 		init_firmware_update();
 	}
-
-	/* setup TEMP SENSOR object */
-	init_temp_sensor();
-	#endif
-
-#if defined(CONFIG_LWM2M_IPSO_HUMIDITY_SENSOR)
-	#if defined(CONFIG_LWM2M_EXTRA_MODULES)
-	/* setup HUMIDITY SENSOR object */
-	init_humidity_sensor();
-
-	/* setup HUMIDITY SENSOR resources */
-	{
-		struct lwm2m_res_item humidity_items[] = {
-			{&LWM2M_OBJ(IPSO_OBJECT_HUMIDITY_SENSOR_ID, 0, MIN_RANGE_VALUE_RID),
-			 &humidity_min_range, sizeof(humidity_min_range)},
-			{&LWM2M_OBJ(IPSO_OBJECT_HUMIDITY_SENSOR_ID, 0, MAX_RANGE_VALUE_RID),
-			 &humidity_max_range, sizeof(humidity_max_range)},
-			{&LWM2M_OBJ(IPSO_OBJECT_HUMIDITY_SENSOR_ID, 0, SENSOR_UNITS_RID),
-			 "Percent", sizeof("Percent")}
-		};
-
-		err = lwm2m_set_bulk(humidity_items, ARRAY_SIZE(humidity_items));
-		if (err) {
-			LOG_ERR("Failed to set HUMIDITY SENSOR resources");
-			return err;
-		}
-	}
-	#endif
-#endif
-
-	#if defined(CONFIG_LWM2M_EXTRA_MODULES)
-	/* Set multiple TEMP SENSOR resource values in one function call. */
-	err = lwm2m_set_bulk(temp_sensor_items, ARRAY_SIZE(temp_sensor_items));
-
-	if (err) {
-		LOG_ERR("Failed to set TEMP SENSOR resources");
-		return err;
-	}
-
-	/* IPSO: Light Control object */
-	init_led_device();
-
-	/* IPSO: Timer object */
-	init_timer_object();
 	#endif
 
 	return err;
