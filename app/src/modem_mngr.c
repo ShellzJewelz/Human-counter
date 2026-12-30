@@ -35,20 +35,6 @@ static atomic_t is_modem_registered = ATOMIC_INIT(false);
 static struct k_sem registration_update_sem;
 static enum lte_lc_nw_reg_status last_reg_status;
 
-static const char* const pdn_events[] = 
-{
-    [LTE_LC_EVT_PDN_ACTIVATED] = "activated",
-    [LTE_LC_EVT_PDN_DEACTIVATED] = "deactivated",
-    [LTE_LC_EVT_PDN_IPV6_UP] = "IPv6 up",
-    [LTE_LC_EVT_PDN_IPV6_DOWN] = "IPv6 down",
-    [LTE_LC_EVT_PDN_SUSPENDED] = "suspended",
-    [LTE_LC_EVT_PDN_RESUMED] = "resumed",
-    [LTE_LC_EVT_PDN_NETWORK_DETACH] = "network detach",
-    [LTE_LC_EVT_PDN_APN_RATE_CONTROL_ON] = "APN rate control on",
-    [LTE_LC_EVT_PDN_APN_RATE_CONTROL_OFF] = "APN rate control off",
-    [LTE_LC_EVT_PDN_CTX_DESTROYED] = "context destroyed"
-};
-
 enum modem_mngr_state
 {
     MODEM_MNGR_NOT_SET,
@@ -127,11 +113,11 @@ int modem_mngr_connect(void)
         return -EAGAIN;
     }
 
-    LOG_INF("Settings modem to normal mode.");
-    int retval = lte_lc_normal();
+    LOG_INF("Connecting to LTE network.");
+    int retval = lte_lc_connect_async(NULL);
     if (retval)
     {
-        LOG_ERR("Failed to set modem mode: %d", retval);
+        LOG_ERR("Failed to set connect to LTE network: %d", retval);
         return retval;
     }
 
@@ -365,7 +351,7 @@ static void modem_mngr_lte_handler(const struct lte_lc_evt* const evt)
              * the currently active LTE mode based on the system mode preference
              * and network availability. This event will then indicate which
              * LTE mode is currently used by the modem. */
-            const char* current_system_mode;
+            const char* current_system_mode = "Unknown";
             switch (evt->lte_mode)
             {
                 case LTE_LC_LTE_MODE_NONE:
@@ -379,9 +365,6 @@ static void modem_mngr_lte_handler(const struct lte_lc_evt* const evt)
                     break;
                 case LTE_LC_LTE_MODE_NTN_NBIOT:
                     current_system_mode = "NTN NB-IoT";
-                    break;
-                default:
-                    current_system_mode = "Unknown";
                     break;
             }
             LOG_INF("Currently active system mode: %s", current_system_mode);
@@ -407,6 +390,41 @@ static void modem_mngr_lte_handler(const struct lte_lc_evt* const evt)
         }
         case LTE_LC_EVT_PDN:
         {
+            const char* pdn_event;
+            switch (evt->pdn.type)
+            {
+                case LTE_LC_EVT_PDN_ACTIVATED: 
+                    pdn_event = "activated";
+                    break;
+                case LTE_LC_EVT_PDN_DEACTIVATED: 
+                    pdn_event = "deactivated";
+                    break;
+                case LTE_LC_EVT_PDN_IPV6_UP: 
+                    pdn_event = "IPv6 up";
+                    break;
+                case LTE_LC_EVT_PDN_IPV6_DOWN: 
+                    pdn_event = "IPv6 down";
+                    break;
+                case LTE_LC_EVT_PDN_SUSPENDED: 
+                    pdn_event = "suspended";
+                    break;
+                case LTE_LC_EVT_PDN_RESUMED: 
+                    pdn_event = "resumed";
+                    break;
+                case LTE_LC_EVT_PDN_NETWORK_DETACH: 
+                    pdn_event = "network detach";
+                    break;
+                case LTE_LC_EVT_PDN_APN_RATE_CONTROL_ON: 
+                    pdn_event = "APN rate control on";
+                    break;
+                case LTE_LC_EVT_PDN_APN_RATE_CONTROL_OFF: 
+                    pdn_event = "APN rate control off";
+                    break;
+                case LTE_LC_EVT_PDN_CTX_DESTROYED:
+                    pdn_event = "context destroyed";
+                    break;
+            }
+
             LOG_INF("PDN event: PDP context %d %s", evt->pdn.cid, pdn_events[evt->pdn.type]);
             break;            
         }
